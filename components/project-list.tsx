@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EditableText } from "@/components/ui/editable-text";
 import { useProjects } from "@/hooks/use-projects";
+import type { Project } from "@/lib/model";
+import { exportFileName, parseProjectFile, ProjectFileError, serializeProject } from "@/lib/project-file";
 import { createProject, renameProject } from "@/lib/project-ops";
 import { store } from "@/lib/store";
 
@@ -13,11 +15,25 @@ const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeS
 export function ProjectList() {
   const { projects, reload } = useProjects();
   const [name, setName] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   async function create() {
     await store.saveProject(createProject(name));
     setName("");
     await reload();
+  }
+
+  async function importFile(file: File) {
+    setImportError(null);
+    try {
+      const { project, images } = parseProjectFile(await file.text());
+      await Promise.all(images.map((image) => store.putImage(image)));
+      await store.saveProject(project);
+      await reload();
+    } catch (error) {
+      setImportError(error instanceof ProjectFileError ? error.message : "Import impossible.");
+    }
   }
 
   return (
@@ -39,7 +55,25 @@ export function ProjectList() {
         <Button type="submit" variant="primary">
           Nouveau projet
         </Button>
+        <Button onClick={() => fileInput.current?.click()}>Importer…</Button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          aria-label="Fichier projet à importer"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void importFile(file);
+          }}
+        />
       </form>
+      {importError && (
+        <p role="alert" className="text-sm text-red-700">
+          {importError}
+        </p>
+      )}
 
       {projects === null ? (
         <p className="text-sm text-zinc-500">Chargement…</p>
@@ -70,6 +104,9 @@ export function ProjectList() {
               >
                 Ouvrir
               </Link>
+              <Button variant="ghost" onClick={() => void exportProject(project)}>
+                Exporter
+              </Button>
               <Button
                 variant="danger"
                 onClick={async () => {
@@ -86,4 +123,14 @@ export function ProjectList() {
       )}
     </div>
   );
+}
+
+async function exportProject(project: Project) {
+  const text = await serializeProject(project, await store.listImages(project.id));
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = exportFileName(project);
+  link.click();
+  URL.revokeObjectURL(url);
 }
