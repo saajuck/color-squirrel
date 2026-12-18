@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useState } from "react";
+import { ContrastViewer } from "@/components/contrast-viewer";
 import { ImageTool } from "@/components/image-tool";
 import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
@@ -107,7 +108,10 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
             <ImageTool project={project} tab={activeTab} update={update} />
           )}
         </aside>
-        <PaletteEditor tab={activeTab} update={update} />
+        <div className="flex min-w-0 flex-col gap-6">
+          <PaletteEditor tab={activeTab} update={update} />
+          <ContrastViewer key={activeTab.id} tab={activeTab} />
+        </div>
       </section>
     </div>
   );
