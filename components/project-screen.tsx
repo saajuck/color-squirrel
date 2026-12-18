@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { ContrastViewer } from "@/components/contrast-viewer";
 import { ImageTool } from "@/components/image-tool";
+import { MoodboardView } from "@/components/moodboard-view";
 import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
 import { WheelTool } from "@/components/wheel-tool";
@@ -40,8 +41,12 @@ const TOOLS = [
 ] as const;
 type ToolId = (typeof TOOLS)[number]["id"];
 
+/** Identifiant réservé de l'onglet Moodboard dans la barre (les onglets-palettes ont des UUID). */
+const MOODBOARD = "moodboard";
+
 function Workspace({ project, update }: { project: Project; update: Update }) {
-  const [selectedId, setSelectedId] = useState(project.tabs[0].id);
+  const [selectedId, setSelectedId] = useState<string>(project.tabs[0].id);
+  const onMoodboard = selectedId === MOODBOARD;
   const [tool, setTool] = useState<ToolId>("roue");
   // Si l'onglet sélectionné a disparu (suppression), on retombe sur le premier.
   const activeTab = project.tabs.find((t) => t.id === selectedId) ?? project.tabs[0];
@@ -62,7 +67,7 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
 
       <TabBar
         tabs={project.tabs}
-        activeId={activeTab.id}
+        activeId={onMoodboard ? MOODBOARD : activeTab.id}
         onSelect={setSelectedId}
         onAdd={() => {
           const { project: next, tab } = addTab(project);
@@ -77,42 +82,59 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
         }}
         onRemove={(tabId) => update((p) => removeTab(p, tabId))}
         onMove={(from, to) => update((p) => moveTab(p, from, to))}
+        extra={
+          <button
+            type="button"
+            role="tab"
+            aria-selected={onMoodboard}
+            onClick={() => setSelectedId(MOODBOARD)}
+            className={`ml-2 flex h-8 items-center rounded-md border px-3 text-sm ${
+              onMoodboard ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 text-zinc-700 hover:bg-zinc-100"
+            }`}
+          >
+            Moodboard
+          </button>
+        }
       />
 
-      <section
-        role="tabpanel"
-        aria-label={activeTab.name}
-        className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(22rem,28rem)_1fr]"
-      >
-        <aside aria-label="Outils" className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6">
-          <div role="tablist" aria-label="Outil" className="flex gap-1 rounded-lg bg-zinc-100 p-1">
-            {TOOLS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tool === t.id}
-                onClick={() => setTool(t.id)}
-                className={`flex-1 rounded-md px-3 py-1 text-sm ${tool === t.id ? "bg-white font-medium shadow-sm" : "text-zinc-600"}`}
-              >
-                {t.label}
-              </button>
-            ))}
+      {onMoodboard ? (
+        <MoodboardView project={project} update={update} />
+      ) : (
+        <section
+          role="tabpanel"
+          aria-label={activeTab.name}
+          className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(22rem,28rem)_1fr]"
+        >
+          <aside aria-label="Outils" className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6">
+            <div role="tablist" aria-label="Outil" className="flex gap-1 rounded-lg bg-zinc-100 p-1">
+              {TOOLS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tool === t.id}
+                  onClick={() => setTool(t.id)}
+                  className={`flex-1 rounded-md px-3 py-1 text-sm ${tool === t.id ? "bg-white font-medium shadow-sm" : "text-zinc-600"}`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {tool === "roue" ? (
+              <WheelTool
+                tabName={activeTab.name}
+                onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))}
+              />
+            ) : (
+              <ImageTool project={project} tab={activeTab} update={update} />
+            )}
+          </aside>
+          <div className="flex min-w-0 flex-col gap-6">
+            <PaletteEditor tab={activeTab} update={update} />
+            <ContrastViewer key={activeTab.id} tab={activeTab} />
           </div>
-          {tool === "roue" ? (
-            <WheelTool
-              tabName={activeTab.name}
-              onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))}
-            />
-          ) : (
-            <ImageTool project={project} tab={activeTab} update={update} />
-          )}
-        </aside>
-        <div className="flex min-w-0 flex-col gap-6">
-          <PaletteEditor tab={activeTab} update={update} />
-          <ContrastViewer key={activeTab.id} tab={activeTab} />
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }
