@@ -1,0 +1,30 @@
+# Mises à jour de dépendances automatiques.
+#
+# Ces PR ne suivent pas la règle « une US avant toute PR » de CLAUDE.md : c'est une exception
+# assumée, inutile d'ouvrir une issue pour un bump de patch.
+#
+# Ce fichier ne couvre QUE les mises à jour de version. Les alertes de sécurité et les
+# correctifs de sécurité automatiques sont des réglages de dépôt distincts
+# (Settings → Code security), pas ce fichier.
+version: 2
+
+updates:
+  - package-ecosystem: "npm" # couvre pnpm, via pnpm-lock.yaml
+    directory: "/"
+    schedule:
+      # Hebdomadaire : chaque PR déclenche un déploiement de prévisualisation Vercel.
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    # Borne les PR concurrentes, donc les déploiements de prévisualisation simultanés.
+    open-pull-requests-limit: 3
+    groups:
+      # Les majeures restent hors du groupe : un bump majeur de Next, React ou Tailwind se
+      # relit seul.
+      mineures-et-correctives:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
