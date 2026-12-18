@@ -103,7 +103,7 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
         <section
           role="tabpanel"
           aria-label={activeTab.name}
-          className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(22rem,28rem)_1fr]"
+          className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-2"
         >
           <aside aria-label="Outils" className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6">
             <div role="tablist" aria-label="Outil" className="flex gap-1 rounded-lg bg-zinc-100 p-1">
