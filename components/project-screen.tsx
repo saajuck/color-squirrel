@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useState } from "react";
+import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
 import { EditableText } from "@/components/ui/editable-text";
 import { useProject } from "@/hooks/use-project";
@@ -68,11 +69,7 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
       />
 
       <section role="tabpanel" aria-label={activeTab.name} className="flex flex-1 flex-col gap-4 p-6">
-        <p className="text-sm text-zinc-500">
-          {activeTab.swatches.length === 0
-            ? "Cette palette est vide."
-            : `${activeTab.swatches.length} couleur${activeTab.swatches.length > 1 ? "s" : ""}.`}
-        </p>
+        <PaletteEditor tab={activeTab} update={update} />
       </section>
     </div>
   );

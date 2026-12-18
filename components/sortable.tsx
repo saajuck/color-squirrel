@@ -41,16 +41,17 @@ export function SortableList({ ids, strategy, onMove, children }: ListProps) {
   );
 }
 
-type HandleProps = HTMLAttributes<HTMLElement> & {
-  ref: (node: HTMLElement | null) => void;
-  style: CSSProperties;
-};
+type NodeProps = { ref: (node: HTMLElement | null) => void; style: CSSProperties };
+type HandleProps = HTMLAttributes<HTMLElement>;
 
 type ItemProps = {
   id: string;
   disabled?: boolean;
-  /** Reçoit les props à poser sur l'élément déplaçable lui-même (pas d'enveloppe en plus). */
-  children: (props: HandleProps, isDragging: boolean) => ReactNode;
+  /**
+   * `node` va sur l'élément qui bouge, `handle` sur ce qu'on saisit (le même élément, ou une poignée
+   * dédiée quand l'élément contient des champs : sinon la barre d'espace d'un champ lancerait le déplacement).
+   */
+  children: (props: { node: NodeProps; handle: HandleProps; isDragging: boolean }) => ReactNode;
 };
 
 export function SortableItem({ id, disabled, children }: ItemProps) {
@@ -58,13 +59,12 @@ export function SortableItem({ id, disabled, children }: ItemProps) {
   // On garde le rôle propre de l'élément (onglet, bouton…) au lieu du role="button" générique.
   const { role: _role, ...a11y } = attributes;
   void _role;
-  return children(
-    {
+  return children({
+    node: {
       ref: setNodeRef,
       style: { transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 10 : undefined },
-      ...a11y,
-      ...listeners,
     },
+    handle: { ...a11y, ...listeners },
     isDragging,
-  );
+  });
 }

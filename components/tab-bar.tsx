@@ -29,8 +29,9 @@ export function TabBar({ tabs, activeId, onSelect, onAdd, onRename, onDuplicate,
         <SortableList ids={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy} onMove={onMove}>
           {tabs.map((tab) => (
             <SortableItem key={tab.id} id={tab.id}>
-              {(handle) => (
+              {({ node, handle }) => (
                 <button
+                  {...node}
                   {...handle}
                   type="button"
                   role="tab"
