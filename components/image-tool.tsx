@@ -8,19 +8,19 @@ import { useAddImage } from "@/hooks/use-add-image";
 import { useDecodedImage } from "@/hooks/use-decoded-image";
 import { forgetDecodedImage } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
-import type { ImageOrigin, Project, Tab } from "@/lib/model";
+import type { Project, Tab } from "@/lib/model";
 import { store } from "@/lib/store";
 import { addSwatches } from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
 
 export function ImageTool({ project, tab, update }: { project: Project; tab: Tab; update: Update }) {
-  const { addImage, error, busy } = useAddImage(project.id);
+  const { addImage, addImageFromUrl, error, busy } = useAddImage(project.id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const activeId = selectedId && tab.imageIds.includes(selectedId) ? selectedId : (tab.imageIds.at(-1) ?? null);
 
-  async function add(blob: Blob, origin: ImageOrigin, sourceUrl?: string) {
-    const id = await addImage(blob, origin, sourceUrl);
+  async function add(pending: Promise<string | null>) {
+    const id = await pending;
     if (!id) return;
     update((p) => attachImage(p, tab.id, id));
     setSelectedId(id);
@@ -37,7 +37,11 @@ export function ImageTool({ project, tab, update }: { project: Project; tab: Tab
 
   return (
     <div className="flex flex-col gap-3">
-      <ImageInput onImage={(blob, origin) => void add(blob, origin)} busy={busy} />
+      <ImageInput
+        onImage={(blob, origin) => void add(addImage(blob, origin))}
+        onUrl={(url) => void add(addImageFromUrl(url))}
+        busy={busy}
+      />
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}

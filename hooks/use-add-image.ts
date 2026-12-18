@@ -52,5 +52,30 @@ export function useAddImage(projectId: string) {
     [projectId],
   );
 
-  return { addImage, error, setError, busy };
+  /** Récupère une image par URL via le proxy du serveur (CORS), puis l'enregistre comme une autre. */
+  const addImageFromUrl = useCallback(
+    async (url: string): Promise<string | null> => {
+      setError(null);
+      setBusy(true);
+      let blob: Blob;
+      try {
+        const response = await fetch(`/api/image?url=${encodeURIComponent(url.trim())}`);
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as { error?: string } | null;
+          setError(body?.error ?? "Impossible de récupérer l'image.");
+          return null;
+        }
+        blob = await response.blob();
+      } catch {
+        setError("Impossible de joindre le serveur.");
+        return null;
+      } finally {
+        setBusy(false);
+      }
+      return addImage(blob, "url", url.trim());
+    },
+    [addImage],
+  );
+
+  return { addImage, addImageFromUrl, error, setError, busy };
 }
