@@ -9,12 +9,14 @@ import { EditableText } from "@/components/ui/editable-text";
 import { PaintMatches, PaintPrefsBar } from "@/components/paint-matches";
 import { usePaintCatalog, usePaintPrefs } from "@/hooks/use-paints";
 import { formatHex, formatRgba, parseColor } from "@/lib/color";
-import type { Project, Tab } from "@/lib/model";
+import type { Project, Rgba, Tab } from "@/lib/model";
 import { addSwatches, moveSwatch, removeSwatch, renameSwatch, toggleSwatchLock } from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
 
-export function PaletteEditor({ tab, update }: { tab: Tab; update: Update }) {
+type Props = { tab: Tab; update: Update; onUseInWheel: (color: Rgba) => void };
+
+export function PaletteEditor({ tab, update, onUseInWheel }: Props) {
   const catalog = usePaintCatalog();
   const [paintPrefs, setPaintPrefs] = usePaintPrefs();
   return (
@@ -75,6 +77,14 @@ export function PaletteEditor({ tab, update }: { tab: Tab; update: Update }) {
                           onClick={() => update((p) => toggleSwatchLock(p, tab.id, swatch.id))}
                         >
                           {swatch.locked ? "Verrouillée" : "Verrouiller"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title="Partir de cette couleur dans la roue"
+                          onClick={() => onUseInWheel(swatch.color)}
+                        >
+                          → Roue
                         </Button>
                         <Button
                           size="sm"

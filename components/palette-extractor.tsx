@@ -11,7 +11,13 @@ import { extractPalette, type ExtractedColor } from "@/lib/palette-extract";
 const COUNTS = [3, 4, 5, 6, 8] as const;
 
 /** Extraction automatique de la palette dominante d'une image (k-means). */
-export function PaletteExtractor({ image, onAdd }: { image: DecodedImage; onAdd: (colors: Rgba[]) => void }) {
+type Props = {
+  image: DecodedImage;
+  onAdd: (colors: Rgba[]) => void;
+  onUseInWheel: (color: Rgba) => void;
+};
+
+export function PaletteExtractor({ image, onAdd, onUseInWheel }: Props) {
   const [count, setCount] = useState<number>(5);
   const [result, setResult] = useState<{ image: DecodedImage; colors: ExtractedColor[] } | null>(null);
   const colors = result?.image === image ? result.colors : null;
@@ -50,13 +56,21 @@ export function PaletteExtractor({ image, onAdd }: { image: DecodedImage; onAdd:
                 key={formatHex(color)}
                 className="flex flex-col"
                 style={{ flexGrow: Math.max(share, 0.04), flexBasis: 0 }}
-                title={`${formatHex(color)} — ${Math.round(share * 100)} %`}
               >
-                <ColorChip color={color} className="h-10 w-full" />
-                <span className="truncate px-1 text-[10px] text-zinc-500">{Math.round(share * 100)} %</span>
+                <button
+                  type="button"
+                  aria-label={`${formatHex(color)}, ${Math.round(share * 100)} % : partir de cette couleur dans la roue`}
+                  title={`${formatHex(color)} — ${Math.round(share * 100)} % — clic : ouvrir dans la roue`}
+                  onClick={() => onUseInWheel(color)}
+                  className="flex flex-col text-left hover:opacity-80"
+                >
+                  <ColorChip color={color} className="h-10 w-full" />
+                  <span className="truncate px-1 text-[10px] text-zinc-500">{Math.round(share * 100)} %</span>
+                </button>
               </li>
             ))}
           </ul>
+          <p className="text-[11px] text-zinc-500">Clique une teinte pour l&apos;ouvrir dans la roue.</p>
           <Button size="sm" variant="primary" onClick={() => onAdd(colors.map((c) => c.color))}>
             Ajouter ces {colors.length} couleurs
           </Button>

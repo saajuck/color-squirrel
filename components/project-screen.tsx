@@ -7,10 +7,10 @@ import { ImageTool } from "@/components/image-tool";
 import { MoodboardView } from "@/components/moodboard-view";
 import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
-import { WheelTool } from "@/components/wheel-tool";
+import { WheelTool, type WheelSeed } from "@/components/wheel-tool";
 import { EditableText } from "@/components/ui/editable-text";
 import { useProject } from "@/hooks/use-project";
-import type { Project } from "@/lib/model";
+import type { Project, Rgba } from "@/lib/model";
 import { addTab, duplicateTab, moveTab, removeTab, renameProject, renameTab } from "@/lib/project-ops";
 import { addSwatches } from "@/lib/swatch-ops";
 
@@ -48,6 +48,12 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
   const [selectedId, setSelectedId] = useState<string>(project.tabs[0].id);
   const onMoodboard = selectedId === MOODBOARD;
   const [tool, setTool] = useState<ToolId>("roue");
+  const [wheelSeed, setWheelSeed] = useState<WheelSeed | null>(null);
+  /** « Partir de cette couleur » : ouvre la roue avec cette couleur comme base. */
+  const openInWheel = (color: Rgba) => {
+    setWheelSeed((current) => ({ color, id: (current?.id ?? 0) + 1 }));
+    setTool("roue");
+  };
   // Si l'onglet sélectionné a disparu (suppression), on retombe sur le premier.
   const activeTab = project.tabs.find((t) => t.id === selectedId) ?? project.tabs[0];
 
@@ -123,14 +129,16 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
             {tool === "roue" ? (
               <WheelTool
                 tabName={activeTab.name}
+                swatches={activeTab.swatches}
+                seed={wheelSeed}
                 onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))}
               />
             ) : (
-              <ImageTool project={project} tab={activeTab} update={update} />
+              <ImageTool project={project} tab={activeTab} update={update} onUseInWheel={openInWheel} />
             )}
           </aside>
           <div className="flex min-w-0 flex-col gap-6">
-            <PaletteEditor tab={activeTab} update={update} />
+            <PaletteEditor tab={activeTab} update={update} onUseInWheel={openInWheel} />
             <ContrastViewer key={activeTab.id} tab={activeTab} />
           </div>
         </section>

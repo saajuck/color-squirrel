@@ -5,9 +5,11 @@ import { ColorChip } from "@/components/color-chip";
 import { Button } from "@/components/ui/button";
 import { formatHex, toCss } from "@/lib/color";
 import { HARMONIES, harmonyPoints, type HarmonyKind } from "@/lib/harmonies";
-import type { Rgba } from "@/lib/model";
+import type { Rgba, Swatch } from "@/lib/model";
 import {
   hslToRgb255,
+  isVisibleAtLightness,
+  rgbaToWheelPoint,
   normalizeAngle,
   pointToXY,
   rybToRgbHue,
@@ -20,21 +22,52 @@ const SIZE = 360;
 const RADIUS = SIZE / 2;
 const INITIAL_BASE: WheelPoint = { hue: 0, s: 0.85, l: 0.5 };
 
+/** Couleur à prendre comme base (« Partir de cette couleur »). `id` change à chaque demande. */
+export type WheelSeed = { color: Rgba; id: number };
+
 type Props = {
   tabName: string;
+  /** Couleurs de l'onglet, montrées sur la roue quand leur luminosité correspond. */
+  swatches: Swatch[];
+  seed: WheelSeed | null;
   onAdd: (colors: Rgba[]) => void;
 };
+
+type Mark = { id: string; label: string; color: Rgba; point: WheelPoint };
 
 /**
  * Roue de peintre RJB. Le point 0 est la couleur de base : le déplacer recalcule toute l'harmonie.
  * Les autres points suivent la règle, puis restent réglables un par un.
  */
-export function WheelTool({ tabName, onAdd }: Props) {
+export function WheelTool({ tabName, swatches, seed, onAdd }: Props) {
   const [kind, setKind] = useState<HarmonyKind>("complementaire");
-  const [points, setPoints] = useState<WheelPoint[]>(() => harmonyPoints("complementaire", INITIAL_BASE));
+  const [points, setPoints] = useState<WheelPoint[]>(() =>
+    harmonyPoints("complementaire", seed ? rgbaToWheelPoint(seed.color) : INITIAL_BASE),
+  );
   const [selected, setSelected] = useState(0);
+  const [seenSeed, setSeenSeed] = useState(seed?.id ?? null);
+  // Nouvelle demande « Partir de cette couleur » alors que la roue est déjà affichée.
+  if (seed && seed.id !== seenSeed) {
+    setSeenSeed(seed.id);
+    setPoints(harmonyPoints(kind, rgbaToWheelPoint(seed.color)));
+    setSelected(0);
+  }
   const point = points[selected] ?? points[0];
   const colors = points.map((p) => wheelPointToRgba(p));
+
+  const marks: Mark[] = swatches.map((s) => ({
+    id: s.id,
+    label: s.name ?? formatHex(s.color),
+    color: s.color,
+    point: rgbaToWheelPoint(s.color),
+  }));
+  const visibleMarks = marks.filter((m) => isVisibleAtLightness(m.point, point.l));
+  const hiddenCount = marks.length - visibleMarks.length;
+
+  function startFrom(color: Rgba) {
+    setPoints(harmonyPoints(kind, rgbaToWheelPoint(color)));
+    setSelected(0);
+  }
 
   function setPoint(index: number, next: WheelPoint) {
     setPoints((current) => (index === 0 ? harmonyPoints(kind, next) : current.map((p, i) => (i === index ? next : p))));
@@ -65,7 +98,22 @@ export function WheelTool({ tabName, onAdd }: Props) {
         ))}
       </div>
 
-      <Wheel points={points} selected={selected} lightness={point.l} onSelect={setSelected} onMove={setPoint} />
+      <Wheel
+        points={points}
+        marks={visibleMarks}
+        selected={selected}
+        lightness={point.l}
+        onSelect={setSelected}
+        onMove={setPoint}
+        onMark={(mark) => startFrom(mark.color)}
+      />
+      {marks.length > 0 && (
+        <p className="-mt-2 text-center text-xs text-zinc-500">
+          Points cerclés de noir : couleurs de l&apos;onglet (clic = couleur de base).
+          {hiddenCount > 0 &&
+            ` ${hiddenCount} masquée${hiddenCount > 1 ? "s" : ""} : luminosité trop éloignée de ${Math.round(point.l * 100)} %.`}
+        </p>
+      )}
 
       <div className="flex flex-col gap-2">
         <Slider label="Saturation" value={point.s} onChange={(s) => setPoint(selected, { ...point, s })} />
@@ -105,13 +153,15 @@ export function WheelTool({ tabName, onAdd }: Props) {
 
 type WheelProps = {
   points: WheelPoint[];
+  marks: Mark[];
+  onMark: (mark: Mark) => void;
   selected: number;
   lightness: number;
   onSelect: (index: number) => void;
   onMove: (index: number, point: WheelPoint) => void;
 };
 
-function Wheel({ points, selected, lightness, onSelect, onMove }: WheelProps) {
+function Wheel({ points, marks, onMark, selected, lightness, onSelect, onMove }: WheelProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const dragging = useRef<number | null>(null);
@@ -190,6 +240,21 @@ function Wheel({ points, selected, lightness, onSelect, onMove }: WheelProps) {
           );
         })}
       </svg>
+      {marks.map((mark) => {
+        const { x, y } = pointToXY(mark.point, RADIUS);
+        return (
+          <button
+            key={mark.id}
+            type="button"
+            aria-label={`Couleur de l'onglet ${mark.label} : en faire la couleur de base`}
+            title={mark.label}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onMark(mark)}
+            className="absolute h-3.5 w-3.5 rounded-full border-[2.5px] border-zinc-900 ring-2 ring-white"
+            style={{ left: RADIUS + x - 7, top: RADIUS + y - 7, background: toCss({ ...mark.color, a: 1 }) }}
+          />
+        );
+      })}
       {points.map((p, i) => {
         const { x, y } = pointToXY(p, RADIUS);
         const size = i === 0 ? 22 : 16;
