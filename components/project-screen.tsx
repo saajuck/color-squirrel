@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useState } from "react";
+import { ImageTool } from "@/components/image-tool";
 import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
 import { WheelTool } from "@/components/wheel-tool";
@@ -32,8 +33,15 @@ export function ProjectScreen({ params }: { params: Promise<{ id: string }> }) {
 
 type Update = (op: (project: Project) => Project) => void;
 
+const TOOLS = [
+  { id: "roue", label: "Roue" },
+  { id: "image", label: "Image" },
+] as const;
+type ToolId = (typeof TOOLS)[number]["id"];
+
 function Workspace({ project, update }: { project: Project; update: Update }) {
   const [selectedId, setSelectedId] = useState(project.tabs[0].id);
+  const [tool, setTool] = useState<ToolId>("roue");
   // Si l'onglet sélectionné a disparu (suppression), on retombe sur le premier.
   const activeTab = project.tabs.find((t) => t.id === selectedId) ?? project.tabs[0];
 
@@ -73,11 +81,31 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
       <section
         role="tabpanel"
         aria-label={activeTab.name}
-        className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(20rem,24rem)_1fr]"
+        className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(22rem,28rem)_1fr]"
       >
         <aside aria-label="Outils" className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6">
-          <h2 className="text-sm font-semibold">Roue chromatique</h2>
-          <WheelTool tabName={activeTab.name} onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))} />
+          <div role="tablist" aria-label="Outil" className="flex gap-1 rounded-lg bg-zinc-100 p-1">
+            {TOOLS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tool === t.id}
+                onClick={() => setTool(t.id)}
+                className={`flex-1 rounded-md px-3 py-1 text-sm ${tool === t.id ? "bg-white font-medium shadow-sm" : "text-zinc-600"}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {tool === "roue" ? (
+            <WheelTool
+              tabName={activeTab.name}
+              onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))}
+            />
+          ) : (
+            <ImageTool project={project} tab={activeTab} update={update} />
+          )}
         </aside>
         <PaletteEditor tab={activeTab} update={update} />
       </section>

@@ -13,6 +13,8 @@ export type Tab = {
   id: string;
   name: string;
   swatches: Swatch[];
+  /** Images sources de la palette, dans l'ordre d'ajout. */
+  imageIds: string[];
 };
 
 export type Moodboard = {

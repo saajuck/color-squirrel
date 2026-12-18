@@ -117,6 +117,7 @@ function assertProject(value: unknown): asserts value is Project {
         typeof tab.id === "string" &&
         typeof tab.name === "string" &&
         Array.isArray(tab.swatches) &&
+        Array.isArray(tab.imageIds) &&
         tab.swatches.every((s) => isObject(s) && isObject(s.color) && typeof s.color.r === "number"),
     ) &&
     isObject(p.moodboard) &&

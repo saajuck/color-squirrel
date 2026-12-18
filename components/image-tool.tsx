@@ -1,0 +1,89 @@
+"use client";
+
+import { useState } from "react";
+import { ImageInput } from "@/components/image-input";
+import { ImagePicker } from "@/components/image-picker";
+import { ImageThumbnail } from "@/components/image-thumbnail";
+import { useAddImage } from "@/hooks/use-add-image";
+import { useDecodedImage } from "@/hooks/use-decoded-image";
+import { forgetDecodedImage } from "@/lib/image-decode";
+import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
+import type { ImageOrigin, Project, Tab } from "@/lib/model";
+import { store } from "@/lib/store";
+import { addSwatches } from "@/lib/swatch-ops";
+
+type Update = (op: (project: Project) => Project) => void;
+
+export function ImageTool({ project, tab, update }: { project: Project; tab: Tab; update: Update }) {
+  const { addImage, error, busy } = useAddImage(project.id);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const activeId = selectedId && tab.imageIds.includes(selectedId) ? selectedId : (tab.imageIds.at(-1) ?? null);
+
+  async function add(blob: Blob, origin: ImageOrigin, sourceUrl?: string) {
+    const id = await addImage(blob, origin, sourceUrl);
+    if (!id) return;
+    update((p) => attachImage(p, tab.id, id));
+    setSelectedId(id);
+  }
+
+  async function remove(imageId: string) {
+    const next = detachImage(project, tab.id, imageId);
+    update(() => next);
+    if (!isImageUsed(next, imageId)) {
+      forgetDecodedImage(imageId);
+      await store.deleteImage(imageId);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <ImageInput onImage={(blob, origin) => void add(blob, origin)} busy={busy} />
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      {tab.imageIds.length > 0 && (
+        <ul aria-label="Images de l'onglet" className="flex flex-wrap gap-2">
+          {tab.imageIds.map((id, i) => (
+            <li key={id} className="relative">
+              <button
+                type="button"
+                aria-pressed={id === activeId}
+                aria-label={`Image ${i + 1}`}
+                onClick={() => setSelectedId(id)}
+                className={`block overflow-hidden rounded-md border-2 ${id === activeId ? "border-zinc-900" : "border-transparent"}`}
+              >
+                <ImageThumbnail imageId={id} className="h-14 w-14" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Retirer l'image ${i + 1} de l'onglet`}
+                onClick={() => void remove(id)}
+                className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-zinc-900 text-xs leading-5 text-white"
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {activeId && <ActiveImage imageId={activeId} tab={tab} update={update} />}
+    </div>
+  );
+}
+
+function ActiveImage({ imageId, tab, update }: { imageId: string; tab: Tab; update: Update }) {
+  const decoded = useDecodedImage(imageId);
+  if (decoded.status === "loading") return <p className="text-sm text-zinc-500">Chargement de l&apos;image…</p>;
+  if (decoded.status === "error") {
+    return (
+      <p role="alert" className="text-sm text-red-700">
+        {decoded.message}
+      </p>
+    );
+  }
+  return <ImagePicker image={decoded.image} onPick={({ color }) => update((p) => addSwatches(p, tab.id, [color]))} />;
+}
