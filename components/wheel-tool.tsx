@@ -16,7 +16,7 @@ import {
   type WheelPoint,
 } from "@/lib/ryb";
 
-const SIZE = 280;
+const SIZE = 360;
 const RADIUS = SIZE / 2;
 const INITIAL_BASE: WheelPoint = { hue: 0, s: 0.85, l: 0.5 };
 
