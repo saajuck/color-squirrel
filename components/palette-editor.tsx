@@ -6,6 +6,8 @@ import { ColorChip } from "@/components/color-chip";
 import { SortableItem, SortableList } from "@/components/sortable";
 import { Button } from "@/components/ui/button";
 import { EditableText } from "@/components/ui/editable-text";
+import { PaintMatches, PaintPrefsBar } from "@/components/paint-matches";
+import { usePaintCatalog, usePaintPrefs } from "@/hooks/use-paints";
 import { formatHex, formatRgba, parseColor } from "@/lib/color";
 import type { Project, Tab } from "@/lib/model";
 import { addSwatches, moveSwatch, removeSwatch, renameSwatch, toggleSwatchLock } from "@/lib/swatch-ops";
@@ -13,9 +15,12 @@ import { addSwatches, moveSwatch, removeSwatch, renameSwatch, toggleSwatchLock }
 type Update = (op: (project: Project) => Project) => void;
 
 export function PaletteEditor({ tab, update }: { tab: Tab; update: Update }) {
+  const catalog = usePaintCatalog();
+  const [paintPrefs, setPaintPrefs] = usePaintPrefs();
   return (
     <div className="flex flex-col gap-4">
       <ManualColorForm onAdd={(color) => update((p) => addSwatches(p, tab.id, [color]))} />
+      <PaintPrefsBar prefs={paintPrefs} onChange={setPaintPrefs} />
       {tab.swatches.length === 0 ? (
         <p className="text-sm text-zinc-500">Cette palette est vide.</p>
       ) : (
@@ -26,7 +31,7 @@ export function PaletteEditor({ tab, update }: { tab: Tab; update: Update }) {
         >
           <ul
             aria-label={`Couleurs de ${tab.name}`}
-            className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3"
+            className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"
           >
             {tab.swatches.map((swatch) => (
               <SortableItem key={swatch.id} id={swatch.id}>
@@ -61,6 +66,7 @@ export function PaletteEditor({ tab, update }: { tab: Tab; update: Update }) {
                       )}
                       <code className="px-1 font-mono select-all">{formatHex(swatch.color)}</code>
                       <code className="px-1 font-mono select-all text-zinc-500">{formatRgba(swatch.color)}</code>
+                      <PaintMatches color={swatch.color} catalog={catalog} prefs={paintPrefs} />
                       <div className="flex gap-1 pt-1">
                         <Button
                           size="sm"
