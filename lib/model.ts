@@ -6,7 +6,11 @@ export type Swatch = {
   color: Rgba;
   name?: string;
   locked: boolean;
+  /** Point de l'image où la couleur a été prélevée (coordonnées relatives 0–1), pour son marqueur. */
+  origin?: SwatchOrigin;
 };
+
+export type SwatchOrigin = { imageId: string; x: number; y: number };
 
 /** Un onglet = une palette. */
 export type Tab = {

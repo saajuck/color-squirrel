@@ -4,13 +4,15 @@ import { useState } from "react";
 import { ImageInput } from "@/components/image-input";
 import { ImagePicker } from "@/components/image-picker";
 import { ImageThumbnail } from "@/components/image-thumbnail";
+import { PaletteExtractor } from "@/components/palette-extractor";
+import { PickedMarkers } from "@/components/picked-markers";
 import { useAddImage } from "@/hooks/use-add-image";
 import { useDecodedImage } from "@/hooks/use-decoded-image";
 import { forgetDecodedImage } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
 import type { Project, Tab } from "@/lib/model";
 import { store } from "@/lib/store";
-import { addSwatches } from "@/lib/swatch-ops";
+import { addPickedSwatch, addSwatches, movePickedSwatch } from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
 
@@ -89,5 +91,31 @@ function ActiveImage({ imageId, tab, update }: { imageId: string; tab: Tab; upda
       </p>
     );
   }
-  return <ImagePicker image={decoded.image} onPick={({ color }) => update((p) => addSwatches(p, tab.id, [color]))} />;
+  const { image } = decoded;
+  return (
+    <div className="flex flex-col gap-3">
+      <ImagePicker
+        image={image}
+        onPick={({ color, x, y }) =>
+          update((p) =>
+            addPickedSwatch(p, tab.id, color, {
+              imageId,
+              x: (x + 0.5) / image.pixels.width,
+              y: (y + 0.5) / image.pixels.height,
+            }),
+          )
+        }
+        overlay={({ sampleSize }) => (
+          <PickedMarkers
+            image={image}
+            imageId={imageId}
+            swatches={tab.swatches}
+            sampleSize={sampleSize}
+            onMove={(swatchId, color, origin) => update((p) => movePickedSwatch(p, tab.id, swatchId, color, origin))}
+          />
+        )}
+      />
+      <PaletteExtractor image={image} onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))} />
+    </div>
+  );
 }

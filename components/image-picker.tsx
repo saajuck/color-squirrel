@@ -20,7 +20,7 @@ type Props = {
   image: DecodedImage;
   onPick: (pick: Pick) => void;
   /** Contenu superposé à l'image (marqueurs…), positionné en pourcentage de l'image. */
-  overlay?: ReactNode;
+  overlay?: (context: { sampleSize: SampleSize }) => ReactNode;
 };
 
 /** Image avec deux outils de prélèvement : pipette simple, ou loupe + pipette. */
@@ -127,7 +127,7 @@ export function ImagePicker({ image, onPick, overlay }: Props) {
           aria-label={`Image ${image.naturalWidth}×${image.naturalHeight} px${mode ? ", clique pour prélever une couleur" : ""}`}
           className="block h-auto w-full rounded-md border border-zinc-200"
         />
-        {overlay}
+        {overlay?.({ sampleSize: size })}
         {mode === "loupe" && hover && (
           <canvas
             ref={loupe}
