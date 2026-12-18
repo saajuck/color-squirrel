@@ -52,11 +52,11 @@ describe("fichier projet", () => {
   it("refuse un fichier qui n'est pas un projet", () => {
     expect(() => parseProjectFile("pas du json")).toThrow(ProjectFileError);
     expect(() => parseProjectFile(JSON.stringify({ format: "autre" }))).toThrow(/pas un projet/);
-    expect(() => parseProjectFile(JSON.stringify({ format: "color-squirrel/project", version: 9 }))).toThrow(
-      /Version/,
-    );
+    expect(() => parseProjectFile(JSON.stringify({ format: "color-squirrel/project", version: 9 }))).toThrow(/Version/);
     expect(() =>
-      parseProjectFile(JSON.stringify({ format: "color-squirrel/project", version: 1, project: { name: 1 }, images: [] })),
+      parseProjectFile(
+        JSON.stringify({ format: "color-squirrel/project", version: 1, project: { name: 1 }, images: [] }),
+      ),
     ).toThrow(/mal formé/);
   });
 

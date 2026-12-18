@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { use } from "react";
+import { use, useState } from "react";
+import { TabBar } from "@/components/tab-bar";
 import { EditableText } from "@/components/ui/editable-text";
 import { useProject } from "@/hooks/use-project";
-import { renameProject } from "@/lib/project-ops";
+import type { Project } from "@/lib/model";
+import { addTab, duplicateTab, moveTab, removeTab, renameProject, renameTab } from "@/lib/project-ops";
 
 export function ProjectScreen({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -22,7 +24,16 @@ export function ProjectScreen({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const { project } = state;
+  return <Workspace project={state.project} update={update} />;
+}
+
+type Update = (op: (project: Project) => Project) => void;
+
+function Workspace({ project, update }: { project: Project; update: Update }) {
+  const [selectedId, setSelectedId] = useState(project.tabs[0].id);
+  // Si l'onglet sélectionné a disparu (suppression), on retombe sur le premier.
+  const activeTab = project.tabs.find((t) => t.id === selectedId) ?? project.tabs[0];
+
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-zinc-200 px-6 py-3">
@@ -36,6 +47,33 @@ export function ProjectScreen({ params }: { params: Promise<{ id: string }> }) {
           onCommit={(value) => update((p) => renameProject(p, value))}
         />
       </header>
+
+      <TabBar
+        tabs={project.tabs}
+        activeId={activeTab.id}
+        onSelect={setSelectedId}
+        onAdd={() => {
+          const { project: next, tab } = addTab(project);
+          update(() => next);
+          setSelectedId(tab.id);
+        }}
+        onRename={(tabId, name) => update((p) => renameTab(p, tabId, name))}
+        onDuplicate={(tabId) => {
+          const { project: next, tab } = duplicateTab(project, tabId);
+          update(() => next);
+          if (tab) setSelectedId(tab.id);
+        }}
+        onRemove={(tabId) => update((p) => removeTab(p, tabId))}
+        onMove={(from, to) => update((p) => moveTab(p, from, to))}
+      />
+
+      <section role="tabpanel" aria-label={activeTab.name} className="flex flex-1 flex-col gap-4 p-6">
+        <p className="text-sm text-zinc-500">
+          {activeTab.swatches.length === 0
+            ? "Cette palette est vide."
+            : `${activeTab.swatches.length} couleur${activeTab.swatches.length > 1 ? "s" : ""}.`}
+        </p>
+      </section>
     </div>
   );
 }
