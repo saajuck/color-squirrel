@@ -4,10 +4,12 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
+import { WheelTool } from "@/components/wheel-tool";
 import { EditableText } from "@/components/ui/editable-text";
 import { useProject } from "@/hooks/use-project";
 import type { Project } from "@/lib/model";
 import { addTab, duplicateTab, moveTab, removeTab, renameProject, renameTab } from "@/lib/project-ops";
+import { addSwatches } from "@/lib/swatch-ops";
 
 export function ProjectScreen({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -68,7 +70,15 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
         onMove={(from, to) => update((p) => moveTab(p, from, to))}
       />
 
-      <section role="tabpanel" aria-label={activeTab.name} className="flex flex-1 flex-col gap-4 p-6">
+      <section
+        role="tabpanel"
+        aria-label={activeTab.name}
+        className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(20rem,24rem)_1fr]"
+      >
+        <aside aria-label="Outils" className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6">
+          <h2 className="text-sm font-semibold">Roue chromatique</h2>
+          <WheelTool tabName={activeTab.name} onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))} />
+        </aside>
         <PaletteEditor tab={activeTab} update={update} />
       </section>
     </div>
