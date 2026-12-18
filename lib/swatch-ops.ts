@@ -1,4 +1,4 @@
-import type { Project, Rgba, Swatch } from "./model";
+import type { Project, Rgba, Swatch, SwatchOrigin } from "./model";
 import { mapTab, moveById, newId } from "./project-ops";
 
 /**
@@ -10,6 +10,23 @@ export function addSwatches(project: Project, tabId: string, colors: Rgba[]): Pr
   if (colors.length === 0) return project;
   const swatches: Swatch[] = colors.map((color) => ({ id: newId(), color, locked: false }));
   return mapTab(project, tabId, (tab) => ({ ...tab, swatches: [...tab.swatches, ...swatches] }));
+}
+
+/** Ajoute une couleur prélevée dans une image, en gardant l'endroit du prélèvement. */
+export function addPickedSwatch(project: Project, tabId: string, color: Rgba, origin: SwatchOrigin): Project {
+  const swatch: Swatch = { id: newId(), color, locked: false, origin };
+  return mapTab(project, tabId, (tab) => ({ ...tab, swatches: [...tab.swatches, swatch] }));
+}
+
+/** Déplace le marqueur d'une couleur prélevée : nouvelle position, nouvelle couleur. */
+export function movePickedSwatch(
+  project: Project,
+  tabId: string,
+  swatchId: string,
+  color: Rgba,
+  origin: SwatchOrigin,
+): Project {
+  return updateSwatch(project, tabId, swatchId, (s) => ({ ...s, color, origin }));
 }
 
 export function removeSwatch(project: Project, tabId: string, swatchId: string): Project {

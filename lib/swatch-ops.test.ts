@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createProject } from "./project-ops";
-import { addSwatches, moveSwatch, removeSwatch, renameSwatch, setSwatchColor, toggleSwatchLock } from "./swatch-ops";
+import {
+  addPickedSwatch,
+  addSwatches,
+  movePickedSwatch,
+  moveSwatch,
+  removeSwatch,
+  renameSwatch,
+  setSwatchColor,
+  toggleSwatchLock,
+} from "./swatch-ops";
 
 const red = { r: 255, g: 0, b: 0, a: 1 };
 const blue = { r: 0, g: 0, b: 255, a: 1 };
@@ -43,5 +52,19 @@ describe("couleurs d'un onglet", () => {
     const named = renameSwatch(project, tabId, ids[1], "  Bleu roi ");
     expect(named.tabs[0].swatches[1].name).toBe("Bleu roi");
     expect("name" in renameSwatch(named, tabId, ids[1], "").tabs[0].swatches[1]).toBe(false);
+  });
+});
+
+describe("couleurs prélevées dans une image", () => {
+  it("garde le point de prélèvement, et le déplace avec la couleur sauf si elle est verrouillée", () => {
+    const base = createProject("P");
+    const tabId = base.tabs[0].id;
+    const picked = addPickedSwatch(base, tabId, red, { imageId: "img", x: 0.1, y: 0.2 });
+    const swatch = picked.tabs[0].swatches[0];
+    expect(swatch.origin).toEqual({ imageId: "img", x: 0.1, y: 0.2 });
+    const moved = movePickedSwatch(picked, tabId, swatch.id, blue, { imageId: "img", x: 0.5, y: 0.5 });
+    expect(moved.tabs[0].swatches[0]).toMatchObject({ color: blue, origin: { x: 0.5, y: 0.5 } });
+    const locked = toggleSwatchLock(picked, tabId, swatch.id);
+    expect(movePickedSwatch(locked, tabId, swatch.id, blue, { imageId: "img", x: 0.5, y: 0.5 })).toBe(locked);
   });
 });
