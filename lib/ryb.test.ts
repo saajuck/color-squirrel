@@ -1,7 +1,16 @@
 import { rgb } from "culori";
 import { describe, expect, it } from "vitest";
 import { harmonyPoints } from "./harmonies";
-import { hslToRgb255, pointToXY, rgbHueToRyb, rybToRgbHue, wheelPointToRgba, xyToPoint } from "./ryb";
+import {
+  hslToRgb255,
+  isVisibleAtLightness,
+  rgbaToWheelPoint,
+  pointToXY,
+  rgbHueToRyb,
+  rybToRgbHue,
+  wheelPointToRgba,
+  xyToPoint,
+} from "./ryb";
 
 describe("roue RJB", () => {
   it("place les repères du peintre sur les bonnes teintes RVB", () => {
@@ -90,5 +99,32 @@ describe("hslToRgb255", () => {
       const c = rgb({ mode: "hsl", h, s, l });
       expect(hslToRgb255(h, s, l)).toEqual([c.r, c.g, c.b].map((v) => Math.round(v * 255)));
     }
+  });
+});
+
+describe("rgbaToWheelPoint", () => {
+  it("fait l'aller-retour point → couleur → point", () => {
+    for (const p of [
+      { hue: 0, s: 1, l: 0.5 },
+      { hue: 120, s: 0.6, l: 0.4 },
+      { hue: 200, s: 0.8, l: 0.7 },
+      { hue: 300, s: 0.5, l: 0.3 },
+    ]) {
+      const back = rgbaToWheelPoint(wheelPointToRgba(p));
+      expect(back.hue).toBeCloseTo(p.hue, 0);
+      expect(back.s).toBeCloseTo(p.s, 1);
+      expect(back.l).toBeCloseTo(p.l, 1);
+    }
+  });
+
+  it("place un vert écran sur le vert du peintre et un gris au centre", () => {
+    expect(rgbaToWheelPoint({ r: 0, g: 255, b: 0, a: 1 }).hue).toBeCloseTo(180);
+    expect(rgbaToWheelPoint({ r: 128, g: 128, b: 128, a: 0.5 })).toMatchObject({ hue: 0, s: 0 });
+  });
+
+  it("ne montre une couleur que si sa luminosité est proche de celle de la roue", () => {
+    expect(isVisibleAtLightness({ hue: 0, s: 1, l: 0.55 }, 0.5)).toBe(true);
+    expect(isVisibleAtLightness({ hue: 0, s: 1, l: 0.6 }, 0.5)).toBe(true);
+    expect(isVisibleAtLightness({ hue: 0, s: 1, l: 0.7 }, 0.5)).toBe(false);
   });
 });

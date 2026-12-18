@@ -10,13 +10,15 @@ import { useAddImage } from "@/hooks/use-add-image";
 import { useDecodedImage } from "@/hooks/use-decoded-image";
 import { forgetDecodedImage } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
-import type { Project, Tab } from "@/lib/model";
+import type { Project, Rgba, Tab } from "@/lib/model";
 import { store } from "@/lib/store";
 import { addPickedSwatch, addSwatches, movePickedSwatch } from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
 
-export function ImageTool({ project, tab, update }: { project: Project; tab: Tab; update: Update }) {
+type Props = { project: Project; tab: Tab; update: Update; onUseInWheel: (color: Rgba) => void };
+
+export function ImageTool({ project, tab, update, onUseInWheel }: Props) {
   const { addImage, addImageFromUrl, error, busy } = useAddImage(project.id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const activeId = selectedId && tab.imageIds.includes(selectedId) ? selectedId : (tab.imageIds.at(-1) ?? null);
@@ -76,12 +78,22 @@ export function ImageTool({ project, tab, update }: { project: Project; tab: Tab
         </ul>
       )}
 
-      {activeId && <ActiveImage imageId={activeId} tab={tab} update={update} />}
+      {activeId && <ActiveImage imageId={activeId} tab={tab} update={update} onUseInWheel={onUseInWheel} />}
     </div>
   );
 }
 
-function ActiveImage({ imageId, tab, update }: { imageId: string; tab: Tab; update: Update }) {
+function ActiveImage({
+  imageId,
+  tab,
+  update,
+  onUseInWheel,
+}: {
+  imageId: string;
+  tab: Tab;
+  update: Update;
+  onUseInWheel: (color: Rgba) => void;
+}) {
   const decoded = useDecodedImage(imageId);
   if (decoded.status === "loading") return <p className="text-sm text-zinc-500">Chargement de l&apos;image…</p>;
   if (decoded.status === "error") {
@@ -115,7 +127,11 @@ function ActiveImage({ imageId, tab, update }: { imageId: string; tab: Tab; upda
           />
         )}
       />
-      <PaletteExtractor image={image} onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))} />
+      <PaletteExtractor
+        image={image}
+        onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
+        onUseInWheel={onUseInWheel}
+      />
     </div>
   );
 }

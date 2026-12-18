@@ -1,3 +1,4 @@
+import { converter } from "culori";
 import type { Rgba } from "./model";
 
 /**
@@ -65,4 +66,21 @@ export function pointToXY(point: Pick<WheelPoint, "hue" | "s">, radius: number):
 export function xyToPoint(x: number, y: number, radius: number): Pick<WheelPoint, "hue" | "s"> {
   const hue = normalizeAngle((Math.atan2(x, -y) * 180) / Math.PI);
   return { hue, s: Math.min(1, Math.hypot(x, y) / radius) };
+}
+
+const toHsl = converter("hsl");
+
+/** Inverse de `wheelPointToRgba` : place une couleur sur la roue RJB (l'alpha est ignoré). */
+export function rgbaToWheelPoint(color: Rgba): WheelPoint {
+  const hsl = toHsl({ mode: "rgb", r: color.r / 255, g: color.g / 255, b: color.b / 255 });
+  const s = hsl.s ?? 0;
+  // Un gris n'a pas de teinte : on le place au centre, angle 0.
+  return { hue: s > 0 && hsl.h !== undefined ? rgbHueToRyb(hsl.h) : 0, s, l: hsl.l };
+}
+
+/** Écart de luminosité toléré pour montrer une couleur sur la roue dessinée à une autre luminosité. */
+export const WHEEL_LIGHTNESS_TOLERANCE = 0.1;
+
+export function isVisibleAtLightness(point: WheelPoint, lightness: number): boolean {
+  return Math.abs(point.l - lightness) <= WHEEL_LIGHTNESS_TOLERANCE + 1e-9;
 }
