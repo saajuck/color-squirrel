@@ -5,7 +5,7 @@ export function newId(): string {
 }
 
 export function createTab(name: string): Tab {
-  return { id: newId(), name, swatches: [] };
+  return { id: newId(), name, swatches: [], imageIds: [] };
 }
 
 export function createProject(name: string, now = Date.now()): Project {
@@ -45,6 +45,7 @@ export function duplicateTab(project: Project, tabId: string): { project: Projec
     id: newId(),
     name: `${source.name} (copie)`,
     swatches: source.swatches.map((s) => ({ ...s, id: newId() })),
+    imageIds: [...source.imageIds],
   };
   const tabs = [...project.tabs];
   tabs.splice(index + 1, 0, copy);
