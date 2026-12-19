@@ -18,6 +18,7 @@ import {
   matchFamily,
   NEUTRAL,
   prepareFamilyImage,
+  toggleSelection,
 } from "@/lib/color-families";
 import { forgetDecodedImage, type DecodedImage } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
@@ -162,7 +163,7 @@ type ImageProps = {
   onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
 };
 
-/** Famille repérée, retenue par sa teinte pour survivre au recalcul quand la zone bouge. */
+/** Famille sélectionnée, retenue par sa teinte pour survivre au recalcul quand la zone bouge. */
 type Spotted = { kind: "family"; hue: number } | { kind: "neutral" };
 
 function LoadedImage({
@@ -174,7 +175,7 @@ function LoadedImage({
   onUseHarmony,
 }: ImageProps & { image: DecodedImage }) {
   const [zone, setZone] = useState<Zone | null>(null);
-  const [spotted, setSpotted] = useState<Spotted | null>(null);
+  const [spotted, setSpotted] = useState<Spotted[]>([]);
   // Préparée une fois par image ; l'analyse suit la zone, en sautant les étapes d'un glisser.
   const familyImage = useMemo(() => prepareFamilyImage(image.pixels), [image]);
   const deferredZone = useDeferredValue(zone);
@@ -182,14 +183,26 @@ function LoadedImage({
     () => findFamilies(familyImage, deferredZone),
     [familyImage, deferredZone],
   );
-  const target: FamilyTarget | null =
-    spotted?.kind === "neutral"
-      ? families.neutral
-        ? NEUTRAL
-        : null
-      : spotted
-        ? matchFamily(families.families, spotted.hue)
-        : null;
+  // Mémorisé : le calque de repérage ne se redessine que si la sélection ou l'analyse change.
+  const targets = useMemo(
+    () =>
+      spotted
+        .map((s) =>
+          s.kind === "neutral"
+            ? families.neutral
+              ? NEUTRAL
+              : null
+            : matchFamily(families.families, s.hue),
+        )
+        .filter(
+          (t, i, all): t is FamilyTarget => t !== null && all.indexOf(t) === i,
+        ),
+    [spotted, families],
+  );
+  const spotOf = (target: FamilyTarget): Spotted =>
+    target === NEUTRAL
+      ? { kind: "neutral" }
+      : { kind: "family", hue: families.families[target].hue };
 
   return (
     <div className="flex flex-col gap-3">
@@ -208,8 +221,8 @@ function LoadedImage({
         }
         overlay={({ sampleSize }) => (
           <>
-            {target !== null && (
-              <FamilyHighlight analysis={families} target={target} />
+            {targets.length > 0 && (
+              <FamilyHighlight analysis={families} targets={targets} />
             )}
             <PickedMarkers
               image={image}
@@ -235,14 +248,10 @@ function LoadedImage({
       <ColorFamilies
         analysis={families}
         zoned={zone !== null}
-        highlighted={target}
-        onHighlight={(next) =>
+        selected={targets}
+        onToggle={(target) =>
           setSpotted(
-            next === null
-              ? null
-              : next === NEUTRAL
-                ? { kind: "neutral" }
-                : { kind: "family", hue: families.families[next].hue },
+            toggleSelection(targets, target, (x, y) => x === y).map(spotOf),
           )
         }
         onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}

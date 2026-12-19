@@ -160,13 +160,19 @@ export function rgbaToWheelPoint(color: Rgba): WheelPoint {
   const [L, a, b] = srgbToOklab(color.r / 255, color.g / 255, color.b / 255);
   const chroma = Math.hypot(a, b);
   if (chroma < 1e-3) return { hue: 0, c: 0, l: L };
-  const angle = Math.atan2(b, a);
+  const hue = wheelHue(Math.atan2(b, a));
+  const max = exactMaxChroma(okAngleAt(hue), L);
+  return { hue, c: max > 0 ? Math.min(1, chroma / max) : 0, l: L };
+}
+
+/** Angle de la roue (degrés RJB) d'une teinte OKLab donnée en radians. */
+export function wheelHue(okAngle: number): number {
   const hues = okHues();
   // Degré RJB dont la teinte OKLab est la plus proche, affiné entre ses deux voisins.
   let best = 0;
   let bestDiff = Infinity;
   for (let h = 0; h < HUES; h++) {
-    const diff = angleDiff(hues[h], angle);
+    const diff = angleDiff(hues[h], okAngle);
     if (diff < bestDiff) {
       bestDiff = diff;
       best = h;
@@ -174,12 +180,10 @@ export function rgbaToWheelPoint(color: Rgba): WheelPoint {
   }
   const next = (best + 1) % HUES;
   const prev = (best + HUES - 1) % HUES;
-  const side = angleDiff(hues[next], angle) < angleDiff(hues[prev], angle) ? next : prev;
+  const side = angleDiff(hues[next], okAngle) < angleDiff(hues[prev], okAngle) ? next : prev;
   const span = angleDiff(hues[best], hues[side]);
   const t = span > 0 ? Math.min(1, bestDiff / span) : 0;
-  const hue = normalizeAngle(best + (side === next ? t : -t));
-  const max = exactMaxChroma(okAngleAt(hue), L);
-  return { hue, c: max > 0 ? Math.min(1, chroma / max) : 0, l: L };
+  return normalizeAngle(best + (side === next ? t : -t));
 }
 
 /** Chroma max exacte (dichotomie) pour une teinte OKLab et une valeur : pour les conversions ponctuelles. */

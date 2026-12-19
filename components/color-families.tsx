@@ -3,12 +3,15 @@
 import { useEffect, useRef } from "react";
 import { ColorChip } from "@/components/color-chip";
 import { Button } from "@/components/ui/button";
-import { formatHex } from "@/lib/color";
+import { formatHex, toCss } from "@/lib/color";
 import {
+  compareFamilies,
   familyName,
   highlightPixels,
   NEUTRAL,
+  RING_COLORS,
   type ColorFamily,
+  type Comparable,
   type FamilyAnalysis,
 } from "@/lib/color-families";
 import type { Rgba } from "@/lib/model";
@@ -20,8 +23,9 @@ type Props = {
   analysis: FamilyAnalysis;
   /** Une zone limite l'analyse : les parts sont alors relatives à la zone. */
   zoned: boolean;
-  highlighted: FamilyTarget | null;
-  onHighlight: (target: FamilyTarget | null) => void;
+  /** Familles sélectionnées (au plus deux), dans l'ordre du clic : repérées, et comparées à deux. */
+  selected: FamilyTarget[];
+  onToggle: (target: FamilyTarget) => void;
   onAdd: (colors: Rgba[]) => void;
   onUseInWheel: (color: Rgba) => void;
 };
@@ -32,13 +36,16 @@ const percent = (share: number) =>
 const tierLabel = (family: ColorFamily) =>
   family.tiers.length === 2 ? "du rompu au vif" : family.tiers[0] === "vif" ? "vif" : "rompu";
 
+const ringCss = (rank: number) => `rgb(${RING_COLORS[rank].join(" ")})`;
+
 /**
- * Familles de couleurs de l'image ou de la zone, indépendantes de leur surface (#35) : un clic sur une
- * famille la repère sur l'image, un clic sur un ton l'ouvre dans la roue.
+ * Familles de couleurs de l'image ou de la zone, indépendantes de leur surface (#35). Un clic repère
+ * une famille sur l'image ; une deuxième famille sélectionnée ouvre la comparaison (#37).
  */
-export function ColorFamilies({ analysis, zoned, highlighted, onHighlight, onAdd, onUseInWheel }: Props) {
+export function ColorFamilies({ analysis, zoned, selected, onToggle, onAdd, onUseInWheel }: Props) {
   const scope = zoned ? "de la zone" : "de l'image";
   const { families, neutral } = analysis;
+  const rankOf = (target: FamilyTarget) => selected.indexOf(target);
   return (
     <section aria-labelledby="color-families-title" className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -46,7 +53,7 @@ export function ColorFamilies({ analysis, zoned, highlighted, onHighlight, onAdd
           Familles de couleurs
         </h3>
         <span className="text-xs text-zinc-500">
-          même les plus petites · clique une famille pour la repérer sur l&apos;image
+          même les plus petites · clique une famille pour la repérer sur l&apos;image, une deuxième pour les comparer
         </span>
       </div>
       {families.length === 0 && (
@@ -61,8 +68,8 @@ export function ColorFamilies({ analysis, zoned, highlighted, onHighlight, onAdd
               title={name}
               detail={`${tierLabel(family)} · ${percent(family.share)} ${scope}`}
               ramp={family.ramp}
-              pressed={highlighted === i}
-              onToggle={() => onHighlight(highlighted === i ? null : i)}
+              rank={rankOf(i)}
+              onToggle={() => onToggle(i)}
               onAdd={() => onAdd(family.ramp)}
               onUseInWheel={onUseInWheel}
             />
@@ -73,13 +80,14 @@ export function ColorFamilies({ analysis, zoned, highlighted, onHighlight, onAdd
             title="neutres"
             detail={`gris, noirs, blancs · ${percent(neutral.share)} ${scope}`}
             ramp={neutral.ramp}
-            pressed={highlighted === NEUTRAL}
-            onToggle={() => onHighlight(highlighted === NEUTRAL ? null : NEUTRAL)}
+            rank={rankOf(NEUTRAL)}
+            onToggle={() => onToggle(NEUTRAL)}
             onAdd={() => onAdd(neutral.ramp)}
             onUseInWheel={onUseInWheel}
           />
         )}
       </ul>
+      {selected.length === 2 && <Comparison analysis={analysis} pair={[selected[0], selected[1]]} />}
     </section>
   );
 }
@@ -88,26 +96,33 @@ type RowProps = {
   title: string;
   detail: string;
   ramp: Rgba[];
-  pressed: boolean;
+  /** Rang dans la sélection (0 ou 1), -1 si la famille n'est pas sélectionnée. */
+  rank: number;
   onToggle: () => void;
   onAdd: () => void;
   onUseInWheel: (color: Rgba) => void;
 };
 
-function FamilyRow({ title, detail, ramp, pressed, onToggle, onAdd, onUseInWheel }: RowProps) {
+function FamilyRow({ title, detail, ramp, rank, onToggle, onAdd, onUseInWheel }: RowProps) {
+  const pressed = rank >= 0;
   return (
     <li className="flex items-center gap-2">
       <button
         type="button"
         aria-pressed={pressed}
-        title={pressed ? "Ne plus repérer sur l'image" : "Repérer sur l'image"}
+        title={pressed ? "Ne plus repérer sur l'image" : "Repérer sur l'image (une deuxième pour comparer)"}
         onClick={onToggle}
-        className={`flex min-w-0 flex-1 flex-col rounded-md border px-2 py-1 text-left ${
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md border px-2 py-1 text-left ${
           pressed ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 hover:bg-zinc-100"
         }`}
       >
-        <span className="truncate text-sm first-letter:uppercase">{title}</span>
-        <span className={`truncate text-xs ${pressed ? "text-zinc-300" : "text-zinc-500"}`}>{detail}</span>
+        {pressed && (
+          <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: ringCss(rank) }} />
+        )}
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-sm first-letter:uppercase">{title}</span>
+          <span className={`truncate text-xs ${pressed ? "text-zinc-300" : "text-zinc-500"}`}>{detail}</span>
+        </span>
       </button>
       <ol aria-label={`Tons ${title}, de l'ombre à la lumière`} className="flex overflow-hidden rounded-md border border-zinc-200">
         {ramp.map((color, k) => (
@@ -131,11 +146,78 @@ function FamilyRow({ title, detail, ramp, pressed, onToggle, onAdd, onUseInWheel
   );
 }
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+const deg = (v: number) => `${Math.round(v)}°`;
+
+/** Comparaison de deux familles : teinte sur la roue de l'app, valeur, saturation (#37). */
+function Comparison({ analysis, pair }: { analysis: FamilyAnalysis; pair: [FamilyTarget, FamilyTarget] }) {
+  const describe = (target: FamilyTarget): Comparable & { name: string; swatch: Rgba } => {
+    if (target === NEUTRAL) {
+      const neutral = analysis.neutral!;
+      return { ...neutral, wheelHue: null, name: "neutres", swatch: neutral.ramp[Math.floor(neutral.ramp.length / 2)] };
+    }
+    const family = analysis.families[target];
+    return { ...family, name: familyName(family.hue), swatch: family.color };
+  };
+  const [a, b] = pair.map(describe);
+  const c = compareFamilies(a, b);
+  const strong = c.moreSaturated === 0 ? a : b;
+  const weak = c.moreSaturated === 0 ? b : a;
+
+  let hue: string;
+  if (c.hueGap === null || c.relation === null) {
+    hue = "Les neutres n'ont pas de teinte : seules la valeur et la saturation se comparent.";
+  } else {
+    hue = `${deg(c.hueGap)} d'écart sur la roue · le plus proche : ${c.relation.label} (${c.relation.angle}°)`;
+    if (c.relation.angle !== 180) hue += ` · à ${deg(180 - c.hueGap)} des complémentaires`;
+  }
+
+  return (
+    <div role="group" aria-label={`Comparaison ${a.name} et ${b.name}`} className="flex flex-col gap-2 rounded-md bg-zinc-50 p-2.5">
+      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+        <Named name={a.name} swatch={a.swatch} rank={0} />
+        <span aria-hidden className="text-zinc-400">
+          ↔
+        </span>
+        <Named name={b.name} swatch={b.swatch} rank={1} />
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-zinc-500">Teinte</dt>
+        <dd>{hue}</dd>
+        <dt className="text-zinc-500">Valeur</dt>
+        <dd>
+          médiane {pct(a.value)} et {pct(b.value)} · lumières {pct(a.valueHigh)} et {pct(b.valueHigh)}
+        </dd>
+        <dt className="text-zinc-500">Saturation</dt>
+        <dd>
+          {capitalize(strong.name)} :{" "}
+          {c.chromaRatio.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} fois plus saturé que{" "}
+          {weak.wheelHue === null ? "les neutres" : weak.name}
+        </dd>
+      </dl>
+    </div>
+  );
+}
+
+function Named({ name, swatch, rank }: { name: string; swatch: Rgba; rank: number }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        aria-hidden
+        className="h-4 w-4 rounded-full border-2"
+        style={{ background: toCss(swatch), borderColor: ringCss(rank) }}
+      />
+      <span className="first-letter:uppercase">{name}</span>
+    </span>
+  );
+}
+
 /**
- * Calque posé sur l'image : la famille repérée reste visible, cernée de jaune, le reste est assombri.
- * Dessiné à la taille de l'analyse et étiré sur l'image.
+ * Calque posé sur l'image : les familles repérées restent visibles, cernées de leur couleur (jaune,
+ * puis cyan), le reste est assombri. Dessiné à la taille de l'analyse et étiré sur l'image.
  */
-export function FamilyHighlight({ analysis, target }: { analysis: FamilyAnalysis; target: FamilyTarget }) {
+export function FamilyHighlight({ analysis, targets }: { analysis: FamilyAnalysis; targets: FamilyTarget[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
@@ -144,8 +226,8 @@ export function FamilyHighlight({ analysis, target }: { analysis: FamilyAnalysis
     const { width, height, labels } = analysis;
     el.width = width;
     el.height = height;
-    ctx.putImageData(new ImageData(highlightPixels(labels, width, height, target), width, height), 0, 0);
-  }, [analysis, target]);
+    ctx.putImageData(new ImageData(highlightPixels(labels, width, height, targets), width, height), 0, 0);
+  }, [analysis, targets]);
   return (
     <canvas
       ref={canvas}

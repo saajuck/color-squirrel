@@ -1,6 +1,6 @@
 import type { Rgba } from "./model";
 import type { Pixels } from "./pixels";
-import { linearToOklab, NEUTRAL_CHROMA, oklabToRgba } from "./wheel";
+import { linearToOklab, NEUTRAL_CHROMA, oklabToRgba, wheelHue } from "./wheel";
 import { inZone, type Zone } from "./zone";
 
 /**
@@ -30,6 +30,7 @@ const MIN_PIXELS = 12;
 /** Nombre de tons d'une rampe, de l'ombre à la lumière. */
 const RAMP_STEPS = 5;
 const L_BINS = 256;
+const L_BIN_WIDTH = 1 / L_BINS;
 const C_BINS = 400;
 const C_BIN_WIDTH = 0.001;
 
@@ -52,6 +53,8 @@ export type FamilyImage = {
 export type ColorFamily = {
   /** Teinte OKLCH moyenne, pondérée par la chroma (degrés). */
   hue: number;
+  /** La même teinte, en angle de la roue de l'app (degrés RJB). */
+  wheelHue: number;
   /** Couleur moyenne de la famille. */
   color: Rgba;
   /** Niveaux présents : rompu, vif, ou les deux (ombres rompues, lumières vives). */
@@ -61,11 +64,14 @@ export type ColorFamily = {
   /** Chroma OKLCH médiane et haute (95e centile). */
   chroma: number;
   chromaHigh: number;
+  /** Valeur médiane et valeur des lumières (95e centile), L d'OKLab entre 0 et 1. */
+  value: number;
+  valueHigh: number;
   /** Jusqu'à 5 tons, de l'ombre à la lumière (moyennes par quantiles de valeur). */
   ramp: Rgba[];
 };
 
-export type NeutralGroup = { share: number; ramp: Rgba[] };
+export type NeutralGroup = { share: number; value: number; valueHigh: number; chroma: number; ramp: Rgba[] };
 
 export type FamilyAnalysis = {
   width: number;
@@ -228,14 +234,14 @@ const newStats = (): Stats => ({
 
 const lBin = (L: number) => Math.min(L_BINS - 1, Math.max(0, Math.floor(L * L_BINS)));
 
-function quantile(hist: Uint32Array, total: number, q: number): number {
+function quantile(hist: Uint32Array, total: number, q: number, binWidth: number): number {
   const target = q * total;
   let cum = 0;
   for (let i = 0; i < hist.length; i++) {
     cum += hist[i];
-    if (cum >= target) return (i + 0.5) * C_BIN_WIDTH;
+    if (cum >= target) return (i + 0.5) * binWidth;
   }
-  return (hist.length - 0.5) * C_BIN_WIDTH;
+  return (hist.length - 0.5) * binWidth;
 }
 
 /** Tranche de valeur (0 à 4) de chaque case de l'histogramme des valeurs, à effectifs à peu près égaux. */
@@ -334,10 +340,10 @@ export function findFamilies(image: FamilyImage, zone: Zone | null = null): Fami
       st = stats[f];
       st.cos += COS[deg] * image.chroma[i];
       st.sin += SIN[deg] * image.chroma[i];
-      st.cHist[Math.min(C_BINS - 1, Math.floor(image.chroma[i] / C_BIN_WIDTH))]++;
     } else {
       continue;
     }
+    st.cHist[Math.min(C_BINS - 1, Math.floor(image.chroma[i] / C_BIN_WIDTH))]++;
     st.count++;
     st.L += image.L[i];
     st.a += image.a[i];
@@ -370,13 +376,16 @@ export function findFamilies(image: FamilyImage, zone: Zone | null = null): Fami
     return ramp;
   };
 
-  const families = stats.map((st, f) => ({
+  const families: ColorFamily[] = stats.map((st, f) => ({
     hue: ((Math.atan2(st.sin, st.cos) * 180) / Math.PI + 360) % 360,
+    wheelHue: wheelHue(Math.atan2(st.sin, st.cos)),
     color: oklabToRgba(st.L / st.count, st.a / st.count, st.b / st.count),
     tiers: (["rompu", "vif"] as const).filter((_, t) => merged[f].members.some((m) => m.tier === t)),
     share: st.count / analysed,
-    chroma: quantile(st.cHist, st.count, 0.5),
-    chromaHigh: quantile(st.cHist, st.count, 0.95),
+    chroma: quantile(st.cHist, st.count, 0.5, C_BIN_WIDTH),
+    chromaHigh: quantile(st.cHist, st.count, 0.95, C_BIN_WIDTH),
+    value: quantile(st.lHist, st.count, 0.5, L_BIN_WIDTH),
+    valueHigh: quantile(st.lHist, st.count, 0.95, L_BIN_WIDTH),
     ramp: toRamp(rampSums[f]),
   }));
 
@@ -390,7 +399,16 @@ export function findFamilies(image: FamilyImage, zone: Zone | null = null): Fami
     width,
     height,
     families: order.map((f) => families[f]),
-    neutral: neutral.count > 0 ? { share: neutral.count / analysed, ramp: toRamp(neutralSums) } : null,
+    neutral:
+      neutral.count > 0
+        ? {
+            share: neutral.count / analysed,
+            value: quantile(neutral.lHist, neutral.count, 0.5, L_BIN_WIDTH),
+            valueHigh: quantile(neutral.lHist, neutral.count, 0.95, L_BIN_WIDTH),
+            chroma: quantile(neutral.cHist, neutral.count, 0.5, C_BIN_WIDTH),
+            ramp: toRamp(neutralSums),
+          }
+        : null,
     labels,
   };
 }
@@ -434,51 +452,125 @@ export function familyName(hue: number): string {
   return best[1];
 }
 
+/** Couleurs des liserés : jaune pour la première famille repérée, cyan pour la seconde. */
+export const RING_COLORS = [
+  [250, 204, 21],
+  [34, 211, 238],
+] as const;
+
 /**
- * Calque de repérage d'une famille, en RVBA à la taille de l'analyse : ses pixels restent visibles,
- * un liseré jaune de `ring` pixels les entoure, le reste est assombri.
+ * Calque de repérage, en RVBA à la taille de l'analyse : les pixels des familles visées restent visibles,
+ * un liseré de `ring` pixels (couleur de `RING_COLORS` selon le rang) les entoure, le reste est assombri.
  */
 export function highlightPixels(
   labels: Int16Array,
   width: number,
   height: number,
-  target: number,
+  targets: number[],
   ring = 2,
 ): Uint8ClampedArray<ArrayBuffer> {
   const n = width * height;
-  const inside = new Uint8Array(n);
-  for (let i = 0; i < n; i++) inside[i] = labels[i] === target ? 1 : 0;
-  // Dilatation carrée (séparable) : max horizontal puis vertical.
-  const horizontal = new Uint8Array(n);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      let v = 0;
-      for (let d = -ring; d <= ring && !v; d++) {
-        const xx = x + d;
-        if (xx >= 0 && xx < width) v = inside[y * width + xx];
-      }
-      horizontal[y * width + x] = v;
-    }
-  }
   const out = new Uint8ClampedArray(n * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      if (inside[i]) continue;
-      let near = 0;
-      for (let d = -ring; d <= ring && !near; d++) {
-        const yy = y + d;
-        if (yy >= 0 && yy < height) near = horizontal[yy * width + x];
-      }
-      if (near) {
-        out[i * 4] = 250;
-        out[i * 4 + 1] = 204;
-        out[i * 4 + 2] = 21;
-        out[i * 4 + 3] = 255;
-      } else {
-        out[i * 4 + 3] = 165;
+  // Rang de la famille visée la plus proche (liseré), -1 si aucune ; 255 pour un pixel d'une famille visée.
+  const near = new Uint8Array(n).fill(255);
+  for (let i = 0; i < n; i++) if (targets.includes(labels[i])) near[i] = 254;
+  targets.forEach((target, rank) => {
+    const inside = new Uint8Array(n);
+    for (let i = 0; i < n; i++) inside[i] = labels[i] === target ? 1 : 0;
+    // Dilatation carrée (séparable) : max horizontal puis vertical.
+    const horizontal = new Uint8Array(n);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let v = 0;
+        for (let d = -ring; d <= ring && !v; d++) {
+          const xx = x + d;
+          if (xx >= 0 && xx < width) v = inside[y * width + xx];
+        }
+        horizontal[y * width + x] = v;
       }
     }
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (near[i] !== 255) continue;
+        for (let d = -ring; d <= ring; d++) {
+          const yy = y + d;
+          if (yy >= 0 && yy < height && horizontal[yy * width + x]) {
+            near[i] = rank;
+            break;
+          }
+        }
+      }
+    }
+  });
+  for (let i = 0; i < n; i++) {
+    if (near[i] === 254) continue;
+    if (near[i] === 255) {
+      out[i * 4 + 3] = 165;
+      continue;
+    }
+    const [r, g, b] = RING_COLORS[Math.min(near[i], RING_COLORS.length - 1)];
+    out[i * 4] = r;
+    out[i * 4 + 1] = g;
+    out[i * 4 + 2] = b;
+    out[i * 4 + 3] = 255;
   }
   return out;
+}
+
+/** Sélection d'au plus `max` éléments : un re-clic retire, au-delà du maximum le plus ancien sort. */
+export function toggleSelection<T>(selection: T[], item: T, same: (x: T, y: T) => boolean, max = 2): T[] {
+  if (selection.some((s) => same(s, item))) return selection.filter((s) => !same(s, item));
+  return [...selection, item].slice(-max);
+}
+
+/** Ce qu'on compare d'une famille ; les neutres n'ont pas de teinte. */
+export type Comparable = { wheelHue: number | null; value: number; valueHigh: number; chroma: number };
+
+/** Relations d'une paire de teintes sur la roue, par écart d'angle (degrés RJB). */
+export const RELATIONS = [
+  { angle: 0, label: "même teinte" },
+  { angle: 30, label: "analogues" },
+  { angle: 60, label: "tétradique rectangle" },
+  { angle: 90, label: "tétradique carré" },
+  { angle: 120, label: "triadiques" },
+  { angle: 150, label: "complémentaires divisées" },
+  { angle: 180, label: "complémentaires" },
+] as const;
+
+export type Relation = (typeof RELATIONS)[number];
+
+export type FamilyComparison = {
+  /** Écart de teinte sur la roue de l'app (0–180°) ; null si l'une des deux est neutre. */
+  hueGap: number | null;
+  /** Relation la plus proche de cet écart. */
+  relation: Relation | null;
+  /** Écarts de valeur médiane et de valeur des lumières, de A vers B (L d'OKLab). */
+  valueGap: number;
+  lightGap: number;
+  /** Combien de fois la plus saturée l'est plus que l'autre (≥ 1), et laquelle (0 = A, 1 = B). */
+  chromaRatio: number;
+  moreSaturated: 0 | 1;
+};
+
+/** Compare deux familles : teinte sur la roue de l'app, valeur, saturation (#37). */
+export function compareFamilies(a: Comparable, b: Comparable): FamilyComparison {
+  const hueGap = a.wheelHue === null || b.wheelHue === null ? null : angleDiff(a.wheelHue, b.wheelHue);
+  const relation =
+    hueGap === null
+      ? null
+      : RELATIONS.reduce<Relation>(
+          (best, r) => (Math.abs(r.angle - hueGap) < Math.abs(best.angle - hueGap) ? r : best),
+          RELATIONS[0],
+        );
+  const moreSaturated = a.chroma >= b.chroma ? 0 : 1;
+  const [high, low] = moreSaturated === 0 ? [a.chroma, b.chroma] : [b.chroma, a.chroma];
+  return {
+    hueGap,
+    relation,
+    valueGap: b.value - a.value,
+    lightGap: b.valueHigh - a.valueHigh,
+    chromaRatio: high / Math.max(low, 1e-3),
+    moreSaturated,
+  };
 }

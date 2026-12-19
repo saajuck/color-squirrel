@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  compareFamilies,
   familyName,
   findFamilies,
   highlightPixels,
@@ -7,11 +8,13 @@ import {
   NEUTRAL,
   NONE,
   prepareFamilyImage,
+  RING_COLORS,
+  toggleSelection,
   type ColorFamily,
 } from "./color-families";
 import type { Rgba } from "./model";
 import type { Pixels } from "./pixels";
-import { oklabToRgba, srgbToOklab, valueOf } from "./wheel";
+import { oklabToRgba, rgbaToWheelPoint, srgbToOklab, valueOf } from "./wheel";
 
 /** Couleur depuis OKLCH (valeur, chroma, teinte en degrés). */
 const lch = (L: number, C: number, h: number): Rgba =>
@@ -54,6 +57,7 @@ describe("familles de couleurs", () => {
     expect(result.families.map((f) => familyName(f.hue))).toEqual(["rouge", "vert", "bleu-violet"]);
     const [red, green, violet] = result.families;
     expect(green.share).toBeCloseTo(0.002, 4);
+    expect(green.wheelHue).toBeCloseTo(rgbaToWheelPoint(GREEN).hue, 0);
     expect(green.tiers).toEqual(["vif"]);
     expect(violet.tiers).toEqual(["rompu"]);
     expect(red.share).toBeCloseTo(0.148, 3);
@@ -87,6 +91,9 @@ describe("familles de couleurs", () => {
     const result = analyse(image(100, 100, (x) => lch(0.2 + (x / 99) * 0.7, 0, 0)));
     expect(result.families).toEqual([]);
     expect(result.neutral?.share).toBe(1);
+    // Valeurs réparties de 0,2 à 0,9 : médiane vers 0,55, lumières (95e centile) vers 0,865.
+    expect(result.neutral?.value).toBeCloseTo(0.55, 1);
+    expect(result.neutral?.valueHigh).toBeCloseTo(0.865, 1);
     expect(valueOf(result.neutral!.ramp[0])).toBeLessThan(valueOf(result.neutral!.ramp.at(-1)!));
     expect(result.labels.every((l) => l === NEUTRAL)).toBe(true);
   });
@@ -151,11 +158,66 @@ describe("familles de couleurs", () => {
   it("dessine le calque de repérage : famille visible, liseré autour, reste assombri", () => {
     const labels = new Int16Array(49).fill(NONE);
     labels[3 * 7 + 3] = 0;
-    const rgba = highlightPixels(labels, 7, 7, 0, 1);
+    const rgba = highlightPixels(labels, 7, 7, [0], 1);
     const alpha = (x: number, y: number) => rgba[(y * 7 + x) * 4 + 3];
     expect(alpha(3, 3)).toBe(0);
     expect([alpha(2, 2), alpha(4, 3), alpha(3, 4)]).toEqual([255, 255, 255]);
     expect(alpha(0, 0)).toBe(165);
     expect(Array.from({ length: 49 }, (_, i) => rgba[i * 4 + 3]).filter((a) => a === 255)).toHaveLength(8);
   });
+
+  it("cerne deux familles de deux couleurs différentes", () => {
+    const labels = new Int16Array(49).fill(NONE);
+    labels[1 * 7 + 1] = 0;
+    labels[5 * 7 + 5] = 1;
+    const rgba = highlightPixels(labels, 7, 7, [0, 1], 1);
+    const rgb = (x: number, y: number) => Array.from(rgba.slice((y * 7 + x) * 4, (y * 7 + x) * 4 + 3));
+    expect(rgb(0, 0)).toEqual([...RING_COLORS[0]]);
+    expect(rgb(6, 6)).toEqual([...RING_COLORS[1]]);
+    expect(rgba[(1 * 7 + 1) * 4 + 3]).toBe(0);
+    expect(rgba[(5 * 7 + 5) * 4 + 3]).toBe(0);
+  });
+
+  it("sélectionne au plus deux familles : re-clic pour retirer, la plus ancienne sort", () => {
+    const same = (x: number, y: number) => x === y;
+    expect(toggleSelection([], 1, same)).toEqual([1]);
+    expect(toggleSelection([1], 2, same)).toEqual([1, 2]);
+    expect(toggleSelection([1, 2], 3, same)).toEqual([2, 3]);
+    expect(toggleSelection([1, 2], 1, same)).toEqual([2]);
+  });
 });
+
+describe("comparaison de deux familles", () => {
+  it("mesure l'écart sur la roue, la relation la plus proche, la valeur et la saturation", () => {
+    // Yeux verts et peau bleu-violet de la photo du barbare (zone sur le visage).
+    const eyes = { wheelHue: 198, value: 0.51, valueHigh: 0.78, chroma: 0.079 };
+    const skin = { wheelHue: 256, value: 0.47, valueHigh: 0.69, chroma: 0.043 };
+    const c = compareFamilies(eyes, skin);
+    expect(c.hueGap).toBeCloseTo(58);
+    expect(c.relation?.label).toBe("tétradique rectangle");
+    expect(c.valueGap).toBeCloseTo(-0.04);
+    expect(c.lightGap).toBeCloseTo(-0.09);
+    expect(c.chromaRatio).toBeCloseTo(1.84, 2);
+    expect(c.moreSaturated).toBe(0);
+  });
+
+  it("passe par 0° et nomme les relations par l'angle le plus proche", () => {
+    const at = (wheelHue: number) => ({ wheelHue, value: 0.5, valueHigh: 0.7, chroma: 0.1 });
+    const relation = (x: number, y: number) => compareFamilies(at(x), at(y)).relation?.label;
+    expect(compareFamilies(at(350), at(170)).hueGap).toBeCloseTo(180);
+    expect(relation(350, 170)).toBe("complémentaires");
+    expect(relation(0, 140)).toBe("complémentaires divisées");
+    expect(relation(0, 10)).toBe("même teinte");
+    expect(relation(0, 118)).toBe("triadiques");
+  });
+
+  it("ne donne pas de relation de teinte avec les neutres", () => {
+    const neutral = { wheelHue: null, value: 0.3, valueHigh: 0.6, chroma: 0 };
+    const green = { wheelHue: 195, value: 0.6, valueHigh: 0.8, chroma: 0.12 };
+    const c = compareFamilies(neutral, green);
+    expect([c.hueGap, c.relation]).toEqual([null, null]);
+    expect(c.moreSaturated).toBe(1);
+    expect(c.chromaRatio).toBeCloseTo(120);
+  });
+});
+
