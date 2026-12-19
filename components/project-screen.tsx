@@ -7,7 +7,8 @@ import { ImageTool } from "@/components/image-tool";
 import { MoodboardView } from "@/components/moodboard-view";
 import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
-import { WheelTool, type WheelSeed } from "@/components/wheel-tool";
+import { WheelTool, type WheelLink, type WheelSeed } from "@/components/wheel-tool";
+import { Button } from "@/components/ui/button";
 import { EditableText } from "@/components/ui/editable-text";
 import { useProject } from "@/hooks/use-project";
 import type { Project, Rgba } from "@/lib/model";
@@ -49,9 +50,20 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
   const onMoodboard = selectedId === MOODBOARD;
   const [tool, setTool] = useState<ToolId>("roue");
   const [wheelSeed, setWheelSeed] = useState<WheelSeed | null>(null);
-  /** « Partir de cette couleur » : ouvre la roue avec cette couleur comme base. */
-  const openInWheel = (color: Rgba) => {
+  const [valueMode, setValueMode] = useState(false);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [baseSwatchId, setBaseSwatchId] = useState<string | null>(null);
+  const link: WheelLink = {
+    highlightedId,
+    onHighlight: setHighlightedId,
+    baseSwatchId,
+    onBaseSwatch: setBaseSwatchId,
+    valueMode,
+  };
+  /** « Utiliser comme base » : ouvre la roue avec cette couleur comme base. */
+  const openInWheel = (color: Rgba, swatchId: string | null = null) => {
     setWheelSeed((current) => ({ color, id: (current?.id ?? 0) + 1 }));
+    setBaseSwatchId(swatchId);
     setTool("roue");
   };
   // Si l'onglet sélectionné a disparu (suppression), on retombe sur le premier.
@@ -112,25 +124,36 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
           className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-2"
         >
           <aside aria-label="Outils" className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6">
-            <div role="tablist" aria-label="Outil" className="flex gap-1 rounded-lg bg-zinc-100 p-1">
-              {TOOLS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tool === t.id}
-                  onClick={() => setTool(t.id)}
-                  className={`flex-1 rounded-md px-3 py-1 text-sm ${tool === t.id ? "bg-white font-medium shadow-sm" : "text-zinc-600"}`}
-                >
-                  {t.label}
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              <div role="tablist" aria-label="Outil" className="flex flex-1 gap-1 rounded-lg bg-zinc-100 p-1">
+                {TOOLS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tool === t.id}
+                    onClick={() => setTool(t.id)}
+                    className={`flex-1 rounded-md px-3 py-1 text-sm ${tool === t.id ? "bg-white font-medium shadow-sm" : "text-zinc-600"}`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <Button
+                size="sm"
+                pressed={valueMode}
+                title="Afficher la roue et la palette en niveaux de gris de valeur (ce que donne une photo en noir et blanc)"
+                onClick={() => setValueMode(!valueMode)}
+              >
+                Voir en valeurs
+              </Button>
             </div>
             {tool === "roue" ? (
               <WheelTool
                 tabName={activeTab.name}
                 swatches={activeTab.swatches}
                 seed={wheelSeed}
+                link={link}
                 onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))}
               />
             ) : (
@@ -138,7 +161,7 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
             )}
           </aside>
           <div className="flex min-w-0 flex-col gap-6">
-            <PaletteEditor tab={activeTab} update={update} onUseInWheel={openInWheel} />
+            <PaletteEditor tab={activeTab} update={update} link={link} onUseInWheel={openInWheel} />
             <ContrastViewer key={activeTab.id} tab={activeTab} />
           </div>
         </section>

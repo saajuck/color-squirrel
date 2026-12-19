@@ -9,14 +9,21 @@ import { EditableText } from "@/components/ui/editable-text";
 import { PaintMatches, PaintPrefsBar } from "@/components/paint-matches";
 import { usePaintCatalog, usePaintPrefs } from "@/hooks/use-paints";
 import { formatHex, formatRgba, parseColor } from "@/lib/color";
+import { valueGray, valueOf } from "@/lib/wheel";
+import type { WheelLink } from "@/components/wheel-tool";
 import type { Project, Rgba, Tab } from "@/lib/model";
 import { addSwatches, moveSwatch, removeSwatch, renameSwatch, toggleSwatchLock } from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
 
-type Props = { tab: Tab; update: Update; onUseInWheel: (color: Rgba) => void };
+type Props = {
+  tab: Tab;
+  update: Update;
+  link: WheelLink;
+  onUseInWheel: (color: Rgba, swatchId: string) => void;
+};
 
-export function PaletteEditor({ tab, update, onUseInWheel }: Props) {
+export function PaletteEditor({ tab, update, link, onUseInWheel }: Props) {
   const catalog = usePaintCatalog();
   const [paintPrefs, setPaintPrefs] = usePaintPrefs();
   return (
@@ -41,10 +48,22 @@ export function PaletteEditor({ tab, update, onUseInWheel }: Props) {
                   <li
                     {...node}
                     aria-label={swatch.name ?? formatHex(swatch.color)}
-                    className="flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white"
+                    onMouseEnter={() => link.onHighlight(swatch.id)}
+                    onMouseLeave={() => link.onHighlight(null)}
+                    className={`flex flex-col overflow-hidden rounded-lg border bg-white ${
+                      link.highlightedId === swatch.id ? "border-zinc-900 ring-2 ring-zinc-900" : "border-zinc-200"
+                    }`}
                   >
                     <div className="relative">
-                      <ColorChip color={swatch.color} className="h-20 w-full" />
+                      <ColorChip
+                        color={link.valueMode ? valueGray(valueOf(swatch.color)) : swatch.color}
+                        className="h-20 w-full"
+                      />
+                      {link.baseSwatchId === swatch.id && (
+                        <span className="absolute top-1 right-1 rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                          Base de la roue
+                        </span>
+                      )}
                       <button
                         type="button"
                         {...handle}
@@ -68,6 +87,12 @@ export function PaletteEditor({ tab, update, onUseInWheel }: Props) {
                       )}
                       <code className="px-1 font-mono select-all">{formatHex(swatch.color)}</code>
                       <code className="px-1 font-mono select-all text-zinc-500">{formatRgba(swatch.color)}</code>
+                      <span
+                        className="px-1 text-zinc-500"
+                        title="Clarté perçue : le gris de cette couleur en noir et blanc"
+                      >
+                        Valeur {Math.round(valueOf(swatch.color) * 100)} %
+                      </span>
                       <PaintMatches color={swatch.color} catalog={catalog} prefs={paintPrefs} />
                       <div className="flex gap-1 pt-1">
                         <Button
@@ -81,10 +106,10 @@ export function PaletteEditor({ tab, update, onUseInWheel }: Props) {
                         <Button
                           size="sm"
                           variant="ghost"
-                          title="Partir de cette couleur dans la roue"
-                          onClick={() => onUseInWheel(swatch.color)}
+                          title="Ouvrir la roue avec cette couleur comme base de l'harmonie"
+                          onClick={() => onUseInWheel(swatch.color, swatch.id)}
                         >
-                          → Roue
+                          Utiliser comme base
                         </Button>
                         <Button
                           size="sm"
