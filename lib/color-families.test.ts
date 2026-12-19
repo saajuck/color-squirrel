@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compareFamilies,
+  familiesForHarmony,
   familyName,
   findFamilies,
   highlightPixels,
@@ -14,7 +15,8 @@ import {
 } from "./color-families";
 import type { Rgba } from "./model";
 import type { Pixels } from "./pixels";
-import { oklabToRgba, rgbaToWheelPoint, srgbToOklab, valueOf } from "./wheel";
+import { detectHarmonies } from "./harmony-detect";
+import { oklabToRgba, rgbaToWheelPoint, srgbToOklab, valueOf, wheelPointToRgba } from "./wheel";
 
 /** Couleur depuis OKLCH (valeur, chroma, teinte en degrés). */
 const lch = (L: number, C: number, h: number): Rgba =>
@@ -218,6 +220,19 @@ describe("comparaison de deux familles", () => {
     expect([c.hueGap, c.relation]).toEqual([null, null]);
     expect(c.moreSaturated).toBe(1);
     expect(c.chromaRatio).toBeCloseTo(120);
+  });
+});
+
+describe("harmonie calculée sur les familles", () => {
+  const family = (wheelHue: number, share: number, c = 0.8) =>
+    ({ wheelHue, share, chroma: 0.1, color: wheelPointToRgba({ hue: wheelHue, c, l: 0.55 }) }) as ColorFamily;
+
+  it("donne le même poids à chaque famille, quelle que soit sa surface", () => {
+    const points = familiesForHarmony([family(0, 0.9), family(180, 0.001)]);
+    expect(points.map((p) => p.share)).toEqual([0.5, 0.5]);
+    expect(points[1].point.hue).toBe(180);
+    // Un accent vert minuscule face à un grand rouge : les deux comptent, c'est une complémentaire.
+    expect(detectHarmonies(points)[0].kind).toBe("complementaire");
   });
 });
 

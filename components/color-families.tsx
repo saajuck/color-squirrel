@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ColorChip } from "@/components/color-chip";
+import { MiniWheel } from "@/components/mini-wheel";
 import { Button } from "@/components/ui/button";
 import { formatHex, toCss } from "@/lib/color";
 import {
   compareFamilies,
+  familiesForHarmony,
   familyName,
   highlightPixels,
   NEUTRAL,
@@ -14,7 +16,10 @@ import {
   type Comparable,
   type FamilyAnalysis,
 } from "@/lib/color-families";
+import { detectHarmonies } from "@/lib/harmony-detect";
+import { HARMONIES, type HarmonyKind } from "@/lib/harmonies";
 import type { Rgba } from "@/lib/model";
+import type { WheelPoint } from "@/lib/wheel";
 
 /** Famille repérée sur l'image : indice dans `analysis.families`, ou `NEUTRAL`. */
 export type FamilyTarget = number;
@@ -28,6 +33,7 @@ type Props = {
   onToggle: (target: FamilyTarget) => void;
   onAdd: (colors: Rgba[]) => void;
   onUseInWheel: (color: Rgba) => void;
+  onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
 };
 
 const percent = (share: number) =>
@@ -42,7 +48,7 @@ const ringCss = (rank: number) => `rgb(${RING_COLORS[rank].join(" ")})`;
  * Familles de couleurs de l'image ou de la zone, indépendantes de leur surface (#35). Un clic repère
  * une famille sur l'image ; une deuxième famille sélectionnée ouvre la comparaison (#37).
  */
-export function ColorFamilies({ analysis, zoned, selected, onToggle, onAdd, onUseInWheel }: Props) {
+export function ColorFamilies({ analysis, zoned, selected, onToggle, onAdd, onUseInWheel, onUseHarmony }: Props) {
   const scope = zoned ? "de la zone" : "de l'image";
   const { families, neutral } = analysis;
   const rankOf = (target: FamilyTarget) => selected.indexOf(target);
@@ -88,6 +94,7 @@ export function ColorFamilies({ analysis, zoned, selected, onToggle, onAdd, onUs
         )}
       </ul>
       {selected.length === 2 && <Comparison analysis={analysis} pair={[selected[0], selected[1]]} />}
+      {families.length > 0 && <FamilyHarmony analysis={analysis} selected={selected} onUseHarmony={onUseHarmony} />}
     </section>
   );
 }
@@ -143,6 +150,73 @@ function FamilyRow({ title, detail, ramp, rank, onToggle, onAdd, onUseInWheel }:
         +
       </Button>
     </li>
+  );
+}
+
+const harmonyLabel = (kind: HarmonyKind) => HARMONIES.find((h) => h.kind === kind)?.label ?? kind;
+
+/**
+ * Mini-roue des familles (un point de même taille par famille) et harmonie détectée sur elles (#39) :
+ * chaque famille compte, quelle que soit sa surface.
+ */
+function FamilyHarmony({
+  analysis,
+  selected,
+  onUseHarmony,
+}: {
+  analysis: FamilyAnalysis;
+  selected: FamilyTarget[];
+  onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
+}) {
+  const { families } = analysis;
+  const harmonies = useMemo(() => detectHarmonies(familiesForHarmony(families)), [families]);
+  // L'harmonie choisie est retenue par type : elle reste affichée tant qu'elle fait partie des résultats.
+  const [chosenKind, setChosenKind] = useState<HarmonyKind | null>(null);
+  const shown = harmonies.find((h) => h.kind === chosenKind) ?? harmonies[0] ?? null;
+  return (
+    <div className="flex items-start gap-3 border-t border-zinc-100 pt-2">
+      <MiniWheel
+        label={`Les ${families.length} familles sur la roue`}
+        harmony={shown}
+        dots={families.map((family, i) => {
+          const rank = selected.indexOf(i);
+          return {
+            key: `${i}-${Math.round(family.hue)}`,
+            point: { hue: family.wheelHue, l: family.value },
+            color: family.color,
+            radius: 6,
+            ring: rank >= 0 ? ringCss(rank) : undefined,
+            title: capitalize(familyName(family.hue)),
+          };
+        })}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span className="text-xs font-medium text-zinc-700">Harmonie détectée</span>
+        {shown && (
+          <>
+            <div role="radiogroup" aria-label="Harmonies détectées" className="flex flex-wrap gap-1">
+              {harmonies.map((h) => (
+                <button
+                  key={h.kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={h.kind === shown.kind}
+                  onClick={() => setChosenKind(h.kind)}
+                  className={`rounded-full border px-2.5 py-1 text-xs ${
+                    h.kind === shown.kind ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 hover:bg-zinc-100"
+                  }`}
+                >
+                  {harmonyLabel(h.kind)} <span className="opacity-70">{Math.round(h.score * 100)} %</span>
+                </button>
+              ))}
+            </div>
+            <Button size="sm" onClick={() => onUseHarmony(shown.kind, shown.base)}>
+              Reprendre dans la roue
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
