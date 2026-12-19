@@ -1,6 +1,6 @@
 import { HARMONIES, HUE_OFFSETS, type HarmonyKind } from "./harmonies";
 import { normalizeAngle } from "./ryb";
-import type { WheelPoint } from "./wheel";
+import { NEUTRAL_CHROMA, type WheelPoint } from "./wheel";
 
 /** Couleur pondérée, placée sur la roue (teinte RJB, valeur, intensité), avec son chroma OKLCH absolu. */
 export type WeightedPoint = { point: WheelPoint; chroma: number; share: number };
@@ -13,12 +13,6 @@ export type DetectedHarmony = {
   base: WheelPoint;
 };
 
-/**
- * En dessous de ce chroma OKLCH absolu, une couleur est un neutre et ne pèse pas dans la détection.
- * Absolu et non relatif : dans les sombres le chroma maximal est faible, et un gris à peine teinté y
- * atteignait une intensité relative de 0,15 (#33).
- */
-export const NEUTRAL_CHROMA = 0.03;
 /** Sous cette part de couleurs franches, la palette est surtout neutre : pas d'harmonie à lire. */
 export const MIN_CHROMATIC_SHARE = 0.1;
 /** Écart angulaire typique toléré autour d'un point d'harmonie (degrés RJB). */
