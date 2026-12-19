@@ -14,15 +14,34 @@ const QUALITY_STYLE = {
   éloigné: "text-red-700",
 } as const;
 
-/** Pots les plus proches d'une couleur : le meilleur par marque, et les 3 meilleurs à la demande. */
-export function PaintMatches({ color, catalog, prefs }: { color: Rgba; catalog: Paint[] | null; prefs: PaintPrefs }) {
+/**
+ * Pots les plus proches d'une couleur : le meilleur par marque, et les 3 meilleurs à la demande.
+ * `lightnessTolerance` (kL de CIEDE2000) tolère un écart de valeur, pour un ton pris dans l'ombre ou la lumière.
+ */
+export function PaintMatches({
+  color,
+  catalog,
+  prefs,
+  lightnessTolerance = 1,
+}: {
+  color: Rgba;
+  catalog: Paint[] | null;
+  prefs: PaintPrefs;
+  lightnessTolerance?: number;
+}) {
   const [open, setOpen] = useState(false);
   const matches = useMemo(
     () =>
       catalog && prefs.brands.length > 0
-        ? nearestPaints(catalog, color, { brands: prefs.brands, includeSpecial: prefs.includeSpecial, perBrand: 3 })
+        ? nearestPaints(catalog, color, {
+            brands: prefs.brands,
+            includeSpecial: prefs.includeSpecial,
+            figuresOnly: prefs.figuresOnly,
+            perBrand: 3,
+            lightnessTolerance,
+          })
         : null,
-    [catalog, color, prefs],
+    [catalog, color, prefs, lightnessTolerance],
   );
 
   if (prefs.brands.length === 0) return null;
@@ -101,6 +120,17 @@ export function PaintPrefsBar({ prefs, onChange }: { prefs: PaintPrefs; onChange
           onChange={(e) => onChange({ ...prefs, includeSpecial: e.target.checked })}
         />
         Inclure lavis, Contrast, encres et métalliques
+      </label>
+      <label
+        className="flex items-center gap-1"
+        title="Écarte les gammes aérographe (Air, Model Air, Game Air…), blindés et maquette (AFV, Panzer Aces, Mecha, Naval…)"
+      >
+        <input
+          type="checkbox"
+          checked={prefs.figuresOnly}
+          onChange={(e) => onChange({ ...prefs, figuresOnly: e.target.checked })}
+        />
+        Gammes figurines seulement
       </label>
     </fieldset>
   );

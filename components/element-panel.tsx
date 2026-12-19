@@ -1,11 +1,14 @@
 "use client";
 
 import { ColorChip } from "@/components/color-chip";
+import { PaintMatches } from "@/components/paint-matches";
 import { Button } from "@/components/ui/button";
+import type { PaintPrefs } from "@/hooks/use-paints";
 import { formatHex, formatShare } from "@/lib/color";
 import { familyName } from "@/lib/color-families";
 import { MAX_TOLERANCE, MIN_TOLERANCE, type ElementSummary } from "@/lib/elements";
 import type { Rgba } from "@/lib/model";
+import type { Paint } from "@/lib/paints";
 
 /** Liseré de l'élément sur l'image : magenta, distinct du jaune et du cyan des familles. */
 export const ELEMENT_RING = [[232, 121, 249]] as const;
@@ -18,10 +21,25 @@ type Props = {
   onAdd: (colors: Rgba[]) => void;
   onUseInWheel: (color: Rgba) => void;
   onClose: () => void;
+  /** Catalogue et réglages des pots (marques, lavis…), partagés avec la palette. */
+  catalog: Paint[] | null;
+  paintPrefs: PaintPrefs;
 };
 
+/** Tolérance sur la valeur pour chercher un pot sur la rampe (kL de CIEDE2000, #47). */
+const RAMP_LIGHTNESS_TOLERANCE = 2;
+
 /** Élément peint sélectionné d'un clic (#36) : sa rampe complète et la rotation de sa teinte. */
-export function ElementPanel({ summary, tolerance, onTolerance, onAdd, onUseInWheel, onClose }: Props) {
+export function ElementPanel({
+  summary,
+  tolerance,
+  onTolerance,
+  onAdd,
+  onUseInWheel,
+  onClose,
+  catalog,
+  paintPrefs,
+}: Props) {
   return (
     <section aria-labelledby="element-title" className="flex flex-col gap-2 rounded-lg border border-fuchsia-300 p-3">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -62,6 +80,41 @@ export function ElementPanel({ summary, tolerance, onTolerance, onAdd, onUseInWh
           <p className="text-xs text-zinc-700">
             <Drift summary={summary} />
           </p>
+          {paintPrefs.brands.length > 0 && summary.paintTones.length > 0 && (
+            <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
+              <div className="flex flex-col">
+                <span className="text-xs font-medium text-zinc-700">Pots sur la rampe</span>
+                <span className="text-[11px] text-zinc-500">
+                  Cherchés sur les tons les plus saturés de chaque tranche, en tolérant l&apos;écart de valeur. Marques
+                  et lavis : réglages de la palette.
+                </span>
+              </div>
+              <ul aria-label="Pots sur la rampe" className="flex flex-col gap-2">
+                {summary.paintTones.map((tone) => (
+                  <li key={tone.label} className="flex items-start gap-2">
+                    <button
+                      type="button"
+                      aria-label={`${tone.label} : ${formatHex(tone.color)}, partir de cette couleur dans la roue`}
+                      title={`${tone.label} — ton pur ${formatHex(tone.color)} — clic : ouvrir dans la roue`}
+                      onClick={() => onUseInWheel(tone.color)}
+                      className="mt-0.5 shrink-0 hover:opacity-80"
+                    >
+                      <ColorChip color={tone.color} className="h-7 w-7 rounded border border-zinc-300" />
+                    </button>
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-[11px] font-medium text-zinc-600">{tone.label}</span>
+                      <PaintMatches
+                        color={tone.color}
+                        catalog={catalog}
+                        prefs={paintPrefs}
+                        lightnessTolerance={RAMP_LIGHTNESS_TOLERANCE}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
       <label className="flex items-center gap-2 text-xs text-zinc-600">

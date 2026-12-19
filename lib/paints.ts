@@ -17,13 +17,39 @@ export type Paint = {
 
 export type PaintMatch = { paint: Paint; deltaE: number };
 
+/**
+ * Gammes pensées pour l'aérographe, les blindés, la maquette ou la bombe : un peintre de figurines au
+ * pinceau ne les a pas sur sa table, et leurs teintes militaires (Dunkelgelb…) masquaient ses pots (#47).
+ */
+const NON_FIGURE = /\bair\b|airbrush|afv|mecha|panzer|naval|general|hobby/i;
+
+/** La gamme est-elle une gamme de figurines au pinceau ? */
+export function isFigureRange(range: string): boolean {
+  return !NON_FIGURE.test(range);
+}
+
 export type MatchOptions = {
   brands?: readonly PaintBrand[];
   includeSpecial?: boolean;
+  /** Ne garder que les gammes de figurines au pinceau (sans aérographe, blindés, maquette). */
+  figuresOnly?: boolean;
   perBrand?: number;
+  /**
+   * Poids de la valeur dans l'écart (kL de CIEDE2000) : 1 = standard ; 2 tolère deux fois plus un écart
+   * de clarté, comme pour un pot photographié dans l'ombre ou dans la lumière (#47).
+   */
+  lightnessTolerance?: number;
 };
 
-const deltaE2000 = differenceCiede2000();
+const metrics = new Map<number, ReturnType<typeof differenceCiede2000>>();
+function deltaE2000(kL: number) {
+  let metric = metrics.get(kL);
+  if (!metric) {
+    metric = differenceCiede2000(kL, 1, 1);
+    metrics.set(kL, metric);
+  }
+  return metric;
+}
 
 /**
  * Peintures les plus proches d'une couleur, par marque, au sens de CIEDE2000 (écart perçu).
@@ -32,14 +58,21 @@ const deltaE2000 = differenceCiede2000();
 export function nearestPaints(
   catalog: readonly Paint[],
   color: Rgba,
-  { brands = PAINT_BRANDS, includeSpecial = false, perBrand = 3 }: MatchOptions = {},
+  {
+    brands = PAINT_BRANDS,
+    includeSpecial = false,
+    figuresOnly = false,
+    perBrand = 3,
+    lightnessTolerance = 1,
+  }: MatchOptions = {},
 ): Map<PaintBrand, PaintMatch[]> {
   const target: Color = { mode: "rgb", r: color.r / 255, g: color.g / 255, b: color.b / 255 };
+  const distance = deltaE2000(lightnessTolerance);
   const result = new Map<PaintBrand, PaintMatch[]>(brands.map((b) => [b, []]));
   for (const paint of catalog) {
     const list = result.get(paint.brand);
-    if (!list || (paint.special && !includeSpecial)) continue;
-    const deltaE = deltaE2000(target, parsed(paint));
+    if (!list || (paint.special && !includeSpecial) || (figuresOnly && !isFigureRange(paint.range))) continue;
+    const deltaE = distance(target, parsed(paint));
     // Une même peinture existe en plusieurs versions (pot, aérographe, bombe) : on n'en garde qu'une.
     const twin = list.findIndex((m) => m.paint.name === paint.name);
     if (twin >= 0) {
