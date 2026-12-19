@@ -174,8 +174,10 @@ export function PaletteExtractor({
 
 const MINI = 112;
 const MAX_DOT = 13;
+/** Noir au centre : les sombres, qui occupent peu de place dans une palette, restent dans un petit disque. */
+const MINI_DARK_CENTER = true;
 
-/** Répartition des couleurs extraites sur la roue : position = teinte et valeur, taille = part. */
+/** Répartition des couleurs extraites sur la roue : position = teinte et valeur (noir au centre), taille = part. */
 function MiniWheel({
   colors,
   harmony,
@@ -193,7 +195,7 @@ function MiniWheel({
     >
       <canvas
         ref={(el) => {
-          if (el) drawWheel(el, 1, false, false, MINI);
+          if (el) drawWheel(el, 1, MINI_DARK_CENTER, false, MINI);
         }}
         aria-hidden
         className="absolute inset-0 opacity-40"
@@ -207,7 +209,7 @@ function MiniWheel({
         {harmony &&
           harmony.kind !== "monochrome" &&
           harmonyPoints(harmony.kind, harmony.base).map((p, i) => {
-            const end = pointToXY({ hue: p.hue, l: 0 }, R);
+            const end = pointToXY({ hue: p.hue, l: 1 }, R, MINI_DARK_CENTER);
             return (
               <line
                 key={i}
@@ -223,7 +225,7 @@ function MiniWheel({
             );
           })}
         {colors.map(({ color, share }) => {
-          const { x, y } = pointToXY(rgbaToWheelPoint(color), R);
+          const { x, y } = pointToXY(rgbaToWheelPoint(color), R, MINI_DARK_CENTER);
           return (
             <circle
               key={formatHex(color)}
@@ -231,8 +233,9 @@ function MiniWheel({
               cy={y}
               r={Math.max(3, MAX_DOT * Math.sqrt(share))}
               fill={toCss({ ...color, a: 1 })}
-              stroke="white"
-              strokeWidth={1.5}
+              // Contour sombre : un blanc extrait reste visible sur le bord blanc de la roue.
+              stroke="rgba(0, 0, 0, 0.55)"
+              strokeWidth={1}
             >
               <title>{`${formatHex(color)} — ${Math.round(share * 100)} %`}</title>
             </circle>
