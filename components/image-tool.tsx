@@ -9,6 +9,7 @@ import {
 import { ImageInput } from "@/components/image-input";
 import { ImagePicker } from "@/components/image-picker";
 import { ImageThumbnail } from "@/components/image-thumbnail";
+import { Button } from "@/components/ui/button";
 import { PaletteExtractor } from "@/components/palette-extractor";
 import { PickedMarkers } from "@/components/picked-markers";
 import { useAddImage } from "@/hooks/use-add-image";
@@ -20,12 +21,22 @@ import {
   prepareFamilyImage,
   toggleSelection,
 } from "@/lib/color-families";
-import { forgetDecodedImage, type DecodedImage } from "@/lib/image-decode";
+import {
+  forgetDecodedImage,
+  withPixels,
+  type DecodedImage,
+} from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
 import type { Project, Rgba, Tab } from "@/lib/model";
 import { store } from "@/lib/store";
 import type { HarmonyKind } from "@/lib/harmonies";
 import type { WheelPoint } from "@/lib/wheel";
+import {
+  applyGains,
+  neutralGains,
+  NeutralRejected,
+  type NeutralPoint,
+} from "@/lib/white-balance";
 import type { Zone } from "@/lib/zone";
 import {
   addPickedSwatch,
@@ -146,6 +157,7 @@ function ActiveImage({
   return (
     <LoadedImage
       image={decoded.image}
+      savedNeutral={decoded.neutral}
       imageId={imageId}
       tab={tab}
       update={update}
@@ -167,15 +179,58 @@ type ImageProps = {
 type Spotted = { kind: "family"; hue: number } | { kind: "neutral" };
 
 function LoadedImage({
-  image,
+  image: original,
+  savedNeutral,
   imageId,
   tab,
   update,
   onUseInWheel,
   onUseHarmony,
-}: ImageProps & { image: DecodedImage }) {
+}: ImageProps & { image: DecodedImage; savedNeutral: NeutralPoint | null }) {
   const [zone, setZone] = useState<Zone | null>(null);
   const [spotted, setSpotted] = useState<Spotted[]>([]);
+  // Balance des blancs (#38) : les gains se calculent sur l'original ; tout le reste lit l'image corrigée.
+  const [neutral, setNeutral] = useState<NeutralPoint | null>(savedNeutral);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [neutralError, setNeutralError] = useState<string | null>(null);
+  const gains = useMemo(() => {
+    if (!neutral) return null;
+    try {
+      return neutralGains(original.pixels, neutral);
+    } catch {
+      return null;
+    }
+  }, [original, neutral]);
+  const image = useMemo(
+    () =>
+      gains && !showOriginal
+        ? withPixels(original, applyGains(original.pixels, gains))
+        : original,
+    [original, gains, showOriginal],
+  );
+
+  function placeNeutral(point: NeutralPoint) {
+    try {
+      neutralGains(original.pixels, point);
+    } catch (error) {
+      setNeutralError(
+        error instanceof NeutralRejected ? error.message : "Point inutilisable.",
+      );
+      return;
+    }
+    setNeutralError(null);
+    setNeutral(point);
+    setShowOriginal(false);
+    void store.setImageNeutral(imageId, point);
+  }
+
+  function removeNeutral() {
+    setNeutral(null);
+    setNeutralError(null);
+    setShowOriginal(false);
+    void store.setImageNeutral(imageId, null);
+  }
+
   // Préparée une fois par image ; l'analyse suit la zone, en sautant les étapes d'un glisser.
   const familyImage = useMemo(() => prepareFamilyImage(image.pixels), [image]);
   const deferredZone = useDeferredValue(zone);
@@ -210,6 +265,8 @@ function LoadedImage({
         image={image}
         zone={zone}
         onZoneChange={setZone}
+        neutral={neutral}
+        onNeutral={placeNeutral}
         onPick={({ color, x, y }) =>
           update((p) =>
             addPickedSwatch(p, tab.id, color, {
@@ -238,6 +295,36 @@ function LoadedImage({
           </>
         )}
       />
+      {neutralError && (
+        <p role="alert" className="text-xs text-red-700">
+          {neutralError}
+        </p>
+      )}
+      {neutral && gains && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-zinc-50 px-2 py-1.5 text-xs text-zinc-700">
+          <span>
+            {showOriginal
+              ? "Photo d'origine affichée (balance des blancs non corrigée)."
+              : "Balance des blancs corrigée d'après le point neutre (N)."}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            pressed={showOriginal}
+            onClick={() => setShowOriginal(!showOriginal)}
+          >
+            Voir l&apos;original
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Retirer le point neutre"
+            onClick={removeNeutral}
+          >
+            Retirer
+          </Button>
+        </div>
+      )}
       <PaletteExtractor
         image={image}
         zone={zone}

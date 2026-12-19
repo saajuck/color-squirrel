@@ -47,4 +47,19 @@ describe("store", () => {
     expect(await s.getImage("ib")).toBeDefined();
     expect((await s.listImages(b.id)).map((i) => i.id)).toEqual(["ib"]);
   });
+
+  it("pose puis retire le point neutre d'une image, sans toucher au reste", async () => {
+    const s = freshStore();
+    const p = await s.saveProject(createProject("A"));
+    await s.putImage(image(p.id, "ia"));
+    await s.setImageNeutral("ia", { x: 0.25, y: 0.75 });
+    expect((await s.getImage("ia"))?.neutral).toEqual({ x: 0.25, y: 0.75 });
+    await s.setImageNeutral("ia", null);
+    const cleared = await s.getImage("ia");
+    expect(cleared && "neutral" in cleared).toBe(false);
+    expect(cleared?.width).toBe(1);
+    await s.setImageNeutral("absente", { x: 0, y: 0 });
+    expect(await s.getImage("absente")).toBeUndefined();
+  });
 });
+

@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { Project, StoredImage } from "./model";
+import type { NeutralPoint } from "./white-balance";
 
 interface Schema extends DBSchema {
   projects: { key: string; value: Project };
@@ -57,6 +58,19 @@ export function createStore(dbName: string) {
 
     async getImage(id: string): Promise<StoredImage | undefined> {
       return (await db()).get("images", id);
+    },
+
+    /** Pose ou retire (null) le point neutre d'une image ; sans effet si l'image n'existe plus. */
+    async setImageNeutral(id: string, neutral: NeutralPoint | null): Promise<void> {
+      const tx = (await db()).transaction("images", "readwrite");
+      const image = await tx.store.get(id);
+      if (image) {
+        const next: StoredImage = { ...image };
+        if (neutral) next.neutral = neutral;
+        else delete next.neutral;
+        await tx.store.put(next);
+      }
+      await tx.done;
     },
 
     async listImages(projectId: string): Promise<StoredImage[]> {
