@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ColorChip } from "@/components/color-chip";
 import { Button } from "@/components/ui/button";
 import { formatHex, toCss } from "@/lib/color";
-import { HARMONIES, harmonyPoints, type HarmonyKind } from "@/lib/harmonies";
+import { HARMONIES, harmonyBaseFromPoint, harmonyPoints, type HarmonyKind } from "@/lib/harmonies";
 import type { Rgba, Swatch } from "@/lib/model";
 import { normalizeAngle } from "@/lib/ryb";
 import {
@@ -52,18 +52,18 @@ type Mark = { id: string; label: string; color: Rgba; point: WheelPoint };
  */
 export function WheelTool({ tabName, swatches, seed, link, onAdd }: Props) {
   const [kind, setKind] = useState<HarmonyKind>("complementaire");
-  const [points, setPoints] = useState<WheelPoint[]>(() =>
-    harmonyPoints("complementaire", seed ? rgbaToWheelPoint(seed.color) : INITIAL_BASE),
-  );
+  // Seule la base est stockée : les points en sont toujours dérivés, le schéma ne peut pas se déformer.
+  const [base, setBase] = useState<WheelPoint>(() => (seed ? rgbaToWheelPoint(seed.color) : INITIAL_BASE));
   const [selected, setSelected] = useState(0);
   const [darkCenter, setDarkCenter] = useState(false);
   const [seenSeed, setSeenSeed] = useState(seed?.id ?? null);
   // Nouvelle demande « Utiliser comme base » alors que la roue est déjà affichée.
   if (seed && seed.id !== seenSeed) {
     setSeenSeed(seed.id);
-    setPoints(harmonyPoints(kind, rgbaToWheelPoint(seed.color)));
+    setBase(rgbaToWheelPoint(seed.color));
     setSelected(0);
   }
+  const points = harmonyPoints(kind, base);
   const point = points[selected] ?? points[0];
   const colors = points.map((p) => wheelPointToRgba(p));
   const show = (c: Rgba) => (link.valueMode ? valueGray(valueOf(c)) : c);
@@ -75,19 +75,19 @@ export function WheelTool({ tabName, swatches, seed, link, onAdd }: Props) {
     point: rgbaToWheelPoint(s.color),
   }));
 
-  function setPoint(index: number, next: WheelPoint) {
-    if (index === 0) link.onBaseSwatch(null);
-    setPoints((current) => (index === 0 ? harmonyPoints(kind, next) : current.map((p, i) => (i === index ? next : p))));
+  /** Déplacer n'importe quel point fait tourner (et éclaircir ou assombrir) tout le schéma. */
+  function setPoint(index: number, moved: WheelPoint) {
+    link.onBaseSwatch(null);
+    setBase((current) => harmonyBaseFromPoint(kind, index, moved, current));
   }
 
   function chooseKind(next: HarmonyKind) {
     setKind(next);
-    setPoints((current) => harmonyPoints(next, current[0]));
-    setSelected(0);
+    setSelected((s) => Math.min(s, harmonyPoints(next, base).length - 1));
   }
 
   function startFromMark(mark: Mark) {
-    setPoints(harmonyPoints(kind, mark.point));
+    setBase(mark.point);
     setSelected(0);
     link.onBaseSwatch(mark.id);
   }
@@ -109,6 +109,14 @@ export function WheelTool({ tabName, swatches, seed, link, onAdd }: Props) {
             {h.label}
           </button>
         ))}
+        <button
+          type="button"
+          aria-pressed={darkCenter}
+          onClick={() => setDarkCenter(!darkCenter)}
+          className="ml-auto rounded-full px-2.5 py-1 text-xs text-zinc-600 hover:bg-zinc-100"
+        >
+          {darkCenter ? "Blanc au centre" : "Noir au centre"}
+        </button>
       </div>
 
       <Wheel
@@ -123,28 +131,9 @@ export function WheelTool({ tabName, swatches, seed, link, onAdd }: Props) {
         onMark={startFromMark}
       />
 
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-600">
-        <Legend shape="base">Couleur de base</Legend>
-        <Legend shape="harmony">Harmonie</Legend>
-        {marks.length > 0 && <Legend shape="mark">Couleurs de l&apos;onglet (clic = base)</Legend>}
-        <Button size="sm" variant="ghost" onClick={() => setDarkCenter(!darkCenter)}>
-          {darkCenter ? "Blanc au centre" : "Noir au centre"}
-        </Button>
-      </div>
-
       <div className="flex flex-col gap-2">
-        <Slider
-          label="Valeur"
-          hint="0 = noir, 100 = blanc"
-          value={point.l}
-          onChange={(l) => setPoint(selected, { ...point, l })}
-        />
-        <Slider
-          label="Intensité"
-          hint="part de la couleur la plus vive possible à cette valeur"
-          value={point.c}
-          onChange={(c) => setPoint(selected, { ...point, c })}
-        />
+        <Slider label="Valeur" value={point.l} onChange={(l) => setPoint(selected, { ...point, l })} />
+        <Slider label="Intensité" value={point.c} onChange={(c) => setPoint(selected, { ...point, c })} />
       </div>
 
       <ul aria-label="Couleurs de l'harmonie" className="flex gap-2">
@@ -160,10 +149,7 @@ export function WheelTool({ tabName, swatches, seed, link, onAdd }: Props) {
               }`}
             >
               <ColorChip color={show(color)} className="h-10 w-full" />
-              <span className="flex justify-between px-1 py-0.5 font-mono text-[10px]">
-                <span>{formatHex(color).slice(0, 7)}</span>
-                <span className="text-zinc-500">V {Math.round(valueOf(color) * 100)}</span>
-              </span>
+              <code className="px-1 py-0.5 font-mono text-[10px]">{formatHex(color).slice(0, 7)}</code>
             </button>
           </li>
         ))}
@@ -178,20 +164,6 @@ export function WheelTool({ tabName, swatches, seed, link, onAdd }: Props) {
         </Button>
       </div>
     </div>
-  );
-}
-
-function Legend({ shape, children }: { shape: "base" | "harmony" | "mark"; children: ReactNode }) {
-  const style = {
-    base: "h-3.5 w-3.5 border-2 border-zinc-900 bg-zinc-300",
-    harmony: "h-2.5 w-2.5 border-2 border-white bg-zinc-400 shadow-[0_0_0_1px_#a1a1aa]",
-    mark: "h-2.5 w-2.5 border-[2.5px] border-zinc-900 bg-white ring-2 ring-zinc-200",
-  }[shape];
-  return (
-    <span className="flex items-center gap-1.5">
-      <span aria-hidden className={`inline-block rounded-full ${style}`} />
-      {children}
-    </span>
   );
 }
 
@@ -384,19 +356,9 @@ function drawWheel(canvas: HTMLCanvasElement, intensity: number, darkCenter: boo
   ctx.putImageData(image, 0, 0);
 }
 
-function Slider({
-  label,
-  hint,
-  value,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
+function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
   return (
-    <label className="flex items-center gap-3 text-sm" title={hint}>
+    <label className="flex items-center gap-3 text-sm">
       <span className="w-24 text-zinc-600">{label}</span>
       <input
         type="range"
