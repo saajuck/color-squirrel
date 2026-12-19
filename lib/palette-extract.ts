@@ -2,6 +2,7 @@ import { converter } from "culori";
 import { fromUnit } from "./color";
 import type { Rgba } from "./model";
 import type { Pixels } from "./pixels";
+import { inZone, zoneBounds, type Zone } from "./zone";
 
 const toOklab = converter("oklab");
 const toRgb = converter("rgb");
@@ -16,10 +17,10 @@ const ITERATIONS = 20;
 /**
  * Palette dominante d'une image par k-means, dans l'espace OKLab (les distances y suivent la perception).
  * Les pixels quasi transparents sont ignorés ; l'image est sous-échantillonnée pour rester rapide.
- * Déterministe : même image, même résultat. Couleurs triées de la plus présente à la moins présente.
+ * Avec une zone (rond ou carré), seuls ses pixels comptent. Déterministe : même image, même résultat. Couleurs triées de la plus présente à la moins présente.
  */
-export function extractPalette(pixels: Pixels, k: number): ExtractedColor[] {
-  const samples = samplePixels(pixels);
+export function extractPalette(pixels: Pixels, k: number, zone: Zone | null = null): ExtractedColor[] {
+  const samples = samplePixels(pixels, zone);
   if (samples.length === 0) return [];
   const centroids = initCentroids(samples, Math.min(k, samples.length));
   const assignment = new Int32Array(samples.length);
@@ -58,12 +59,17 @@ export function extractPalette(pixels: Pixels, k: number): ExtractedColor[] {
     .sort((a, b) => b.share - a.share);
 }
 
-function samplePixels({ data, width, height }: Pixels): Vec[] {
-  const total = width * height;
+function samplePixels({ data, width, height }: Pixels, zone: Zone | null): Vec[] {
+  const { x0, y0, x1, y1 } = zone ? zoneBounds(zone, width, height) : { x0: 0, y0: 0, x1: width, y1: height };
+  const boxWidth = x1 - x0;
+  const total = boxWidth * (y1 - y0);
   const step = Math.max(1, Math.floor(total / MAX_SAMPLES));
   const samples: Vec[] = [];
   for (let p = 0; p < total; p += step) {
-    const o = p * 4;
+    const px = x0 + (p % boxWidth);
+    const py = y0 + Math.floor(p / boxWidth);
+    if (zone && !inZone(zone, px, py, width, height)) continue;
+    const o = (py * width + px) * 4;
     if (data[o + 3] < 128) continue;
     const lab = toOklab({ mode: "rgb", r: data[o] / 255, g: data[o + 1] / 255, b: data[o + 2] / 255 });
     samples.push([lab.l, lab.a, lab.b]);

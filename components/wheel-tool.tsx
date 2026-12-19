@@ -322,9 +322,16 @@ function Wheel({ points, marks, selected, intensity, darkCenter, link, onSelect,
   );
 }
 
-function drawWheel(canvas: HTMLCanvasElement, intensity: number, darkCenter: boolean, valueMode: boolean) {
+/** Dessine le disque de la roue (teinte × valeur à une intensité donnée) dans un canvas de `size` px CSS. */
+export function drawWheel(
+  canvas: HTMLCanvasElement,
+  intensity: number,
+  darkCenter: boolean,
+  valueMode: boolean,
+  size = SIZE,
+) {
   const ratio = window.devicePixelRatio || 1;
-  const px = Math.round(SIZE * ratio);
+  const px = Math.round(size * ratio);
   canvas.width = px;
   canvas.height = px;
   const ctx = canvas.getContext("2d");
