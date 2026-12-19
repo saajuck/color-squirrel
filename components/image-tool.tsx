@@ -3,9 +3,10 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import {
   ColorFamilies,
-  FamilyHighlight,
+  HighlightLayer,
   type FamilyTarget,
 } from "@/components/color-families";
+import { ELEMENT_RING, ElementPanel } from "@/components/element-panel";
 import { ImageInput } from "@/components/image-input";
 import { ImagePicker } from "@/components/image-picker";
 import { ImageThumbnail } from "@/components/image-thumbnail";
@@ -18,9 +19,15 @@ import {
   findFamilies,
   matchFamily,
   NEUTRAL,
+  NONE,
   prepareFamilyImage,
   toggleSelection,
 } from "@/lib/color-families";
+import {
+  DEFAULT_TOLERANCE,
+  describeElement,
+  selectElement,
+} from "@/lib/elements";
 import {
   forgetDecodedImage,
   withPixels,
@@ -175,6 +182,9 @@ type ImageProps = {
   onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
 };
 
+/** L'élément est la seule cible de son calque. */
+const ELEMENT_TARGETS = [0];
+
 /** Famille sélectionnée, retenue par sa teinte pour survivre au recalcul quand la zone bouge. */
 type Spotted = { kind: "family"; hue: number } | { kind: "neutral" };
 
@@ -254,6 +264,21 @@ function LoadedImage({
         ),
     [spotted, families],
   );
+  // Élément peint (#36) : désigné d'un clic, isolé sur l'image d'analyse, réglable en tolérance.
+  const [elementPoint, setElementPoint] = useState<{ x: number; y: number } | null>(null);
+  const [tolerance, setTolerance] = useState(DEFAULT_TOLERANCE);
+  const deferredTolerance = useDeferredValue(tolerance);
+  const element = useMemo(() => {
+    if (!elementPoint) return null;
+    const x = Math.min(familyImage.width - 1, Math.floor(elementPoint.x * familyImage.width));
+    const y = Math.min(familyImage.height - 1, Math.floor(elementPoint.y * familyImage.height));
+    const mask = selectElement(familyImage, x, y, deferredTolerance);
+    if (!mask) return { summary: null, labels: null };
+    const labels = new Int16Array(mask.length).fill(NONE);
+    for (let i = 0; i < mask.length; i++) if (mask[i]) labels[i] = 0;
+    return { summary: describeElement(familyImage, mask), labels };
+  }, [familyImage, elementPoint, deferredTolerance]);
+
   const spotOf = (target: FamilyTarget): Spotted =>
     target === NEUTRAL
       ? { kind: "neutral" }
@@ -267,6 +292,7 @@ function LoadedImage({
         onZoneChange={setZone}
         neutral={neutral}
         onNeutral={placeNeutral}
+        onElement={setElementPoint}
         onPick={({ color, x, y }) =>
           update((p) =>
             addPickedSwatch(p, tab.id, color, {
@@ -278,8 +304,23 @@ function LoadedImage({
         }
         overlay={({ sampleSize }) => (
           <>
-            {targets.length > 0 && (
-              <FamilyHighlight analysis={families} targets={targets} />
+            {element?.labels ? (
+              <HighlightLayer
+                width={familyImage.width}
+                height={familyImage.height}
+                labels={element.labels}
+                targets={ELEMENT_TARGETS}
+                colors={ELEMENT_RING}
+              />
+            ) : (
+              targets.length > 0 && (
+                <HighlightLayer
+                  width={families.width}
+                  height={families.height}
+                  labels={families.labels}
+                  targets={targets}
+                />
+              )
             )}
             <PickedMarkers
               image={image}
@@ -325,6 +366,16 @@ function LoadedImage({
           </Button>
         </div>
       )}
+      {element && (
+        <ElementPanel
+          summary={element.summary}
+          tolerance={tolerance}
+          onTolerance={setTolerance}
+          onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
+          onUseInWheel={onUseInWheel}
+          onClose={() => setElementPoint(null)}
+        />
+      )}
       <PaletteExtractor
         image={image}
         zone={zone}
@@ -335,11 +386,13 @@ function LoadedImage({
         analysis={families}
         zoned={zone !== null}
         selected={targets}
-        onToggle={(target) =>
+        onToggle={(target) => {
+          // Le dernier geste l'emporte : choisir une famille referme l'élément.
+          setElementPoint(null);
           setSpotted(
             toggleSelection(targets, target, (x, y) => x === y).map(spotOf),
-          )
-        }
+          );
+        }}
         onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
         onUseInWheel={onUseInWheel}
         onUseHarmony={onUseHarmony}

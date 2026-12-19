@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ColorChip } from "@/components/color-chip";
 import { MiniWheel } from "@/components/mini-wheel";
 import { Button } from "@/components/ui/button";
-import { formatHex, toCss } from "@/lib/color";
+import { formatHex, formatShare, toCss } from "@/lib/color";
 import {
   compareFamilies,
   familiesForHarmony,
@@ -35,9 +35,6 @@ type Props = {
   onUseInWheel: (color: Rgba) => void;
   onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
 };
-
-const percent = (share: number) =>
-  `${(share * 100).toLocaleString("fr-FR", { maximumFractionDigits: share < 0.01 ? 2 : 1 })} %`;
 
 const tierLabel = (family: ColorFamily) =>
   family.tiers.length === 2 ? "du rompu au vif" : family.tiers[0] === "vif" ? "vif" : "rompu";
@@ -72,7 +69,7 @@ export function ColorFamilies({ analysis, zoned, selected, onToggle, onAdd, onUs
             <FamilyRow
               key={`${i}-${Math.round(family.hue)}`}
               title={name}
-              detail={`${tierLabel(family)} · ${percent(family.share)} ${scope}`}
+              detail={`${tierLabel(family)} · ${formatShare(family.share)} ${scope}`}
               ramp={family.ramp}
               rank={rankOf(i)}
               onToggle={() => onToggle(i)}
@@ -84,7 +81,7 @@ export function ColorFamilies({ analysis, zoned, selected, onToggle, onAdd, onUs
         {neutral && (
           <FamilyRow
             title="neutres"
-            detail={`gris, noirs, blancs · ${percent(neutral.share)} ${scope}`}
+            detail={`gris, noirs, blancs · ${formatShare(neutral.share)} ${scope}`}
             ramp={neutral.ramp}
             rank={rankOf(NEUTRAL)}
             onToggle={() => onToggle(NEUTRAL)}
@@ -288,20 +285,31 @@ function Named({ name, swatch, rank }: { name: string; swatch: Rgba; rank: numbe
 }
 
 /**
- * Calque posé sur l'image : les familles repérées restent visibles, cernées de leur couleur (jaune,
- * puis cyan), le reste est assombri. Dessiné à la taille de l'analyse et étiré sur l'image.
+ * Calque posé sur l'image : les pixels visés restent visibles, cernés de leur couleur (jaune, puis cyan,
+ * ou celles données), le reste est assombri. Dessiné à la taille de l'analyse et étiré sur l'image.
  */
-export function FamilyHighlight({ analysis, targets }: { analysis: FamilyAnalysis; targets: FamilyTarget[] }) {
+export function HighlightLayer({
+  width,
+  height,
+  labels,
+  targets,
+  colors,
+}: {
+  width: number;
+  height: number;
+  labels: Int16Array;
+  targets: number[];
+  colors?: ReadonlyArray<readonly [number, number, number]>;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext("2d");
     if (!el || !ctx) return;
-    const { width, height, labels } = analysis;
     el.width = width;
     el.height = height;
-    ctx.putImageData(new ImageData(highlightPixels(labels, width, height, targets), width, height), 0, 0);
-  }, [analysis, targets]);
+    ctx.putImageData(new ImageData(highlightPixels(labels, width, height, targets, 2, colors), width, height), 0, 0);
+  }, [width, height, labels, targets, colors]);
   return (
     <canvas
       ref={canvas}
