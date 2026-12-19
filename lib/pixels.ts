@@ -1,4 +1,5 @@
 import type { Rgba } from "./model";
+import { valueGray } from "./wheel";
 
 export type Pixels = { data: Uint8ClampedArray; width: number; height: number };
 
@@ -57,4 +58,36 @@ export function workingSize(width: number, height: number): { width: number; hei
   if (total <= MAX_PIXELS) return { width, height };
   const scale = Math.sqrt(MAX_PIXELS / total);
   return { width: Math.floor(width * scale), height: Math.floor(height * scale) };
+}
+
+const LINEAR = Float64Array.from({ length: 256 }, (_, i) => {
+  const v = i / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+});
+/** Gris de valeur par pas de 1/4096 de L : évite une puissance par pixel. */
+const GRAY_STEPS = 4096;
+const GRAY = Uint8Array.from({ length: GRAY_STEPS + 1 }, (_, i) => valueGray(i / GRAY_STEPS).r);
+
+/**
+ * Copie de l'image en gris de valeur (#45) : chaque pixel prend le gris de même valeur perçue (L d'OKLab),
+ * comme la roue et les cartes en mode valeurs. L'alpha est conservé.
+ */
+export function toValueGray({ data, width, height }: Pixels): Pixels {
+  const out = new Uint8ClampedArray(data.length);
+  for (let o = 0; o < data.length; o += 4) {
+    const r = LINEAR[data[o]];
+    const g = LINEAR[data[o + 1]];
+    const b = LINEAR[data[o + 2]];
+    // L d'OKLab, sans passer par un tableau pour rester rapide sur des millions de pixels.
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    const v = GRAY[Math.min(GRAY_STEPS, Math.max(0, Math.round(L * GRAY_STEPS)))];
+    out[o] = v;
+    out[o + 1] = v;
+    out[o + 2] = v;
+    out[o + 3] = data[o + 3];
+  }
+  return { data: out, width, height };
 }

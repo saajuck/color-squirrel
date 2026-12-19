@@ -144,7 +144,12 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
       />
 
       {onMoodboard ? (
-        <MoodboardView project={project} update={update} />
+        <MoodboardView
+          project={project}
+          update={update}
+          valueMode={valueMode}
+          onValueMode={setValueMode}
+        />
       ) : (
         <section
           role="tabpanel"
@@ -177,10 +182,10 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
               <Button
                 size="sm"
                 pressed={valueMode}
-                title="Afficher la roue et la palette en niveaux de gris de valeur (ce que donne une photo en noir et blanc)"
+                title="Voir en valeurs : la roue, la palette et les images en niveaux de gris de valeur, comme une photo en noir et blanc"
                 onClick={() => setValueMode(!valueMode)}
               >
-                Voir en valeurs
+                Noir &amp; blanc
               </Button>
             </div>
             {tool === "roue" ? (
@@ -198,6 +203,7 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
                 project={project}
                 tab={activeTab}
                 update={update}
+                valueMode={valueMode}
                 onUseInWheel={openInWheel}
                 onUseHarmony={openHarmony}
               />
