@@ -15,6 +15,7 @@ import { PaletteExtractor } from "@/components/palette-extractor";
 import { PickedMarkers } from "@/components/picked-markers";
 import { useAddImage } from "@/hooks/use-add-image";
 import { useDecodedImage } from "@/hooks/use-decoded-image";
+import { usePaintCatalog, usePaintPrefs } from "@/hooks/use-paints";
 import {
   findFamilies,
   matchFamily,
@@ -283,6 +284,10 @@ function LoadedImage({
         ),
     [spotted, families],
   );
+  // Pots sur la rampe de l'élément (#47) : mêmes catalogue et réglages que la palette.
+  const paintCatalog = usePaintCatalog();
+  const [paintPrefs] = usePaintPrefs();
+
   // Élément peint (#36) : désigné d'un clic, isolé sur l'image d'analyse, réglable en tolérance.
   const [elementPoint, setElementPoint] = useState<{ x: number; y: number } | null>(null);
   const [tolerance, setTolerance] = useState(DEFAULT_TOLERANCE);
@@ -394,6 +399,8 @@ function LoadedImage({
           onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
           onUseInWheel={onUseInWheel}
           onClose={() => setElementPoint(null)}
+          catalog={paintCatalog}
+          paintPrefs={paintPrefs}
         />
       )}
       <PaletteExtractor

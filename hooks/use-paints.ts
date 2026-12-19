@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { PAINT_BRANDS, type Paint, type PaintBrand } from "@/lib/paints";
 
 let catalogPromise: Promise<Paint[]> | null = null;
@@ -21,10 +21,10 @@ export function usePaintCatalog(): Paint[] | null {
   return catalog;
 }
 
-export type PaintPrefs = { brands: PaintBrand[]; includeSpecial: boolean };
+export type PaintPrefs = { brands: PaintBrand[]; includeSpecial: boolean; figuresOnly: boolean };
 
 const KEY = "color-squirrel:paint-prefs";
-const DEFAULT_PREFS: PaintPrefs = { brands: [...PAINT_BRANDS], includeSpecial: false };
+const DEFAULT_PREFS: PaintPrefs = { brands: [...PAINT_BRANDS], includeSpecial: false, figuresOnly: true };
 
 function readPrefs(): PaintPrefs {
   try {
@@ -33,29 +33,45 @@ function readPrefs(): PaintPrefs {
     return {
       brands: PAINT_BRANDS.filter((b) => raw.brands?.includes(b)),
       includeSpecial: raw.includeSpecial === true,
+      // Absent des réglages enregistrés avant #47 : gammes de figurines seulement par défaut.
+      figuresOnly: raw.figuresOnly !== false,
     };
   } catch {
     return DEFAULT_PREFS;
   }
 }
 
-/** Marques affichées et gammes translucides : simple confort d'affichage, gardé dans ce navigateur. */
-export function usePaintPrefs() {
-  const [prefs, setPrefs] = useState<PaintPrefs>(DEFAULT_PREFS);
+let current: PaintPrefs | null = null;
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    // Lu après le premier rendu pour que le rendu serveur et le premier rendu client coïncident.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPrefs(readPrefs());
-  }, []);
+function snapshot(): PaintPrefs {
+  current ??= readPrefs();
+  return current;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * Marques affichées et gammes translucides : simple confort d'affichage, gardé dans ce navigateur et
+ * partagé en direct entre la palette et le panneau de l'élément (#47).
+ */
+export function usePaintPrefs() {
+  // Rendu serveur et hydratation avec les réglages par défaut, puis ceux du navigateur.
+  const prefs = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_PREFS);
 
   const update = useCallback((next: PaintPrefs) => {
-    setPrefs(next);
+    current = next;
     try {
       localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
       // Stockage indisponible (navigation privée…) : le réglage vaut pour la session.
     }
+    listeners.forEach((listener) => listener());
   }, []);
 
   return [prefs, update] as const;

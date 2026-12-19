@@ -3,7 +3,7 @@ import { prepareFamilyImage } from "./color-families";
 import { describeElement, selectElement } from "./elements";
 import type { Rgba } from "./model";
 import type { Pixels } from "./pixels";
-import { oklabToRgba, rgbaToWheelPoint, valueOf } from "./wheel";
+import { chromaOf, oklabToRgba, rgbaToWheelPoint, valueOf } from "./wheel";
 
 const lch = (L: number, C: number, h: number): Rgba =>
   oklabToRgba(L, C * Math.cos((h * Math.PI) / 180), C * Math.sin((h * Math.PI) / 180));
@@ -62,4 +62,15 @@ describe("élément peint", () => {
     expect(selectElement(scene, -1, 5)).toBeNull();
     expect(selectElement(scene, 5, 40)).toBeNull();
   });
+
+  it("donne des tons purs pour chercher les pots : les pixels les plus saturés de chaque tranche", () => {
+    // Dégradé de valeur ; une colonne sur deux est vive (chroma 0,12), l'autre rompue (0,05), même teinte.
+    const mixed = prepareFamilyImage(image(60, 20, (x) => lch(0.35 + (x / 59) * 0.5, x % 2 ? 0.12 : 0.05, 95)));
+    const summary = describeElement(mixed, selectElement(mixed, 0, 0, 0.12)!);
+    expect(summary.paintTones.map((t) => t.label)).toEqual(["Ombres", "Tons moyens", "Lumières"]);
+    const lights = summary.paintTones[2].color;
+    expect(chromaOf(lights)).toBeGreaterThan(chromaOf(summary.ramp[4]) + 0.02);
+    expect(valueOf(lights)).toBeGreaterThan(valueOf(summary.paintTones[0].color));
+  });
 });
+
