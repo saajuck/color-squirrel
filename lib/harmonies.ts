@@ -1,4 +1,5 @@
-import { normalizeAngle, type WheelPoint } from "./ryb";
+import { normalizeAngle } from "./ryb";
+import type { WheelPoint } from "./wheel";
 
 export const HARMONIES = [
   { kind: "complementaire", label: "Complémentaire" },
@@ -24,14 +25,17 @@ const HUE_OFFSETS: Record<Exclude<HarmonyKind, "monochrome">, number[]> = {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-/** Les points d'une harmonie, la couleur de base en premier. Les calculs se font sur la roue RJB. */
+/**
+ * Les points d'une harmonie, la couleur de base en premier. Les calculs se font sur la roue RJB ;
+ * hors monochrome, tous les points gardent la valeur et l'intensité de la base.
+ */
 export function harmonyPoints(kind: HarmonyKind, base: WheelPoint): WheelPoint[] {
   if (kind === "monochrome") {
     return [
       base,
       { ...base, l: clamp01(base.l - 0.25) },
       { ...base, l: clamp01(base.l + 0.25) },
-      { ...base, s: clamp01(base.s * 0.4) },
+      { ...base, c: clamp01(base.c * 0.4) },
     ];
   }
   return HUE_OFFSETS[kind].map((offset) => ({ ...base, hue: normalizeAngle(base.hue + offset) }));
