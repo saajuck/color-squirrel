@@ -14,7 +14,7 @@ export const HARMONIES = [
 export type HarmonyKind = (typeof HARMONIES)[number]["kind"];
 
 /** Décalages d'angle (en degrés RJB) par rapport à la couleur de base, base comprise. */
-const HUE_OFFSETS: Record<Exclude<HarmonyKind, "monochrome">, number[]> = {
+export const HUE_OFFSETS: Record<Exclude<HarmonyKind, "monochrome">, number[]> = {
   complementaire: [0, 180],
   analogue: [0, -30, 30],
   triadique: [0, 120, 240],

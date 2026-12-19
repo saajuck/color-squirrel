@@ -7,23 +7,39 @@ import { ImageTool } from "@/components/image-tool";
 import { MoodboardView } from "@/components/moodboard-view";
 import { PaletteEditor } from "@/components/palette-editor";
 import { TabBar } from "@/components/tab-bar";
-import { WheelTool, type WheelLink, type WheelSeed } from "@/components/wheel-tool";
+import {
+  WheelTool,
+  type WheelLink,
+  type WheelSeed,
+} from "@/components/wheel-tool";
 import { Button } from "@/components/ui/button";
 import { EditableText } from "@/components/ui/editable-text";
 import { useProject } from "@/hooks/use-project";
+import type { HarmonyKind } from "@/lib/harmonies";
 import type { Project, Rgba } from "@/lib/model";
-import { addTab, duplicateTab, moveTab, removeTab, renameProject, renameTab } from "@/lib/project-ops";
+import {
+  addTab,
+  duplicateTab,
+  moveTab,
+  removeTab,
+  renameProject,
+  renameTab,
+} from "@/lib/project-ops";
 import { addSwatches } from "@/lib/swatch-ops";
+import { rgbaToWheelPoint, type WheelPoint } from "@/lib/wheel";
 
 export function ProjectScreen({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { state, update } = useProject(id);
 
-  if (state.status === "loading") return <p className="p-6 text-sm text-zinc-500">Chargement…</p>;
+  if (state.status === "loading")
+    return <p className="p-6 text-sm text-zinc-500">Chargement…</p>;
   if (state.status === "missing") {
     return (
       <div className="flex flex-col gap-2 p-6">
-        <p className="text-sm">Ce projet n&apos;existe pas dans ce navigateur.</p>
+        <p className="text-sm">
+          Ce projet n&apos;existe pas dans ce navigateur.
+        </p>
         <Link href="/" className="text-sm underline">
           Retour aux projets
         </Link>
@@ -62,12 +78,22 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
   };
   /** « Utiliser comme base » : ouvre la roue avec cette couleur comme base. */
   const openInWheel = (color: Rgba, swatchId: string | null = null) => {
-    setWheelSeed((current) => ({ color, id: (current?.id ?? 0) + 1 }));
+    setWheelSeed((current) => ({
+      point: rgbaToWheelPoint(color),
+      id: (current?.id ?? 0) + 1,
+    }));
     setBaseSwatchId(swatchId);
     setTool("roue");
   };
+  /** « Reprendre dans la roue » : même harmonie, même angle que celle détectée sur l'image. */
+  const openHarmony = (kind: HarmonyKind, point: WheelPoint) => {
+    setWheelSeed((current) => ({ point, kind, id: (current?.id ?? 0) + 1 }));
+    setBaseSwatchId(null);
+    setTool("roue");
+  };
   // Si l'onglet sélectionné a disparu (suppression), on retombe sur le premier.
-  const activeTab = project.tabs.find((t) => t.id === selectedId) ?? project.tabs[0];
+  const activeTab =
+    project.tabs.find((t) => t.id === selectedId) ?? project.tabs[0];
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -107,7 +133,9 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
             aria-selected={onMoodboard}
             onClick={() => setSelectedId(MOODBOARD)}
             className={`ml-2 flex h-8 items-center rounded-md border px-3 text-sm ${
-              onMoodboard ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 text-zinc-700 hover:bg-zinc-100"
+              onMoodboard
+                ? "border-zinc-900 bg-zinc-900 text-white"
+                : "border-zinc-300 text-zinc-700 hover:bg-zinc-100"
             }`}
           >
             Moodboard
@@ -123,9 +151,16 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
           aria-label={activeTab.name}
           className="grid flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-2"
         >
-          <aside aria-label="Outils" className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6">
+          <aside
+            aria-label="Outils"
+            className="flex flex-col gap-4 lg:border-r lg:border-zinc-200 lg:pr-6"
+          >
             <div className="flex items-center gap-2">
-              <div role="tablist" aria-label="Outil" className="flex flex-1 gap-1 rounded-lg bg-zinc-100 p-1">
+              <div
+                role="tablist"
+                aria-label="Outil"
+                className="flex flex-1 gap-1 rounded-lg bg-zinc-100 p-1"
+              >
                 {TOOLS.map((t) => (
                   <button
                     key={t.id}
@@ -154,14 +189,27 @@ function Workspace({ project, update }: { project: Project; update: Update }) {
                 swatches={activeTab.swatches}
                 seed={wheelSeed}
                 link={link}
-                onAdd={(colors) => update((p) => addSwatches(p, activeTab.id, colors))}
+                onAdd={(colors) =>
+                  update((p) => addSwatches(p, activeTab.id, colors))
+                }
               />
             ) : (
-              <ImageTool project={project} tab={activeTab} update={update} onUseInWheel={openInWheel} />
+              <ImageTool
+                project={project}
+                tab={activeTab}
+                update={update}
+                onUseInWheel={openInWheel}
+                onUseHarmony={openHarmony}
+              />
             )}
           </aside>
           <div className="flex min-w-0 flex-col gap-6">
-            <PaletteEditor tab={activeTab} update={update} link={link} onUseInWheel={openInWheel} />
+            <PaletteEditor
+              tab={activeTab}
+              update={update}
+              link={link}
+              onUseInWheel={openInWheel}
+            />
             <ContrastViewer key={activeTab.id} tab={activeTab} />
           </div>
         </section>
