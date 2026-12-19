@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { displayToPixel, sampleAverage, workingSize, type Pixels } from "./pixels";
+import { displayToPixel, sampleAverage, toValueGray, workingSize, type Pixels } from "./pixels";
+import { valueGray, valueOf } from "./wheel";
 
 /** Image 3×3 : un pixel rouge au centre, blanc autour, et un coin transparent. */
 function image(): Pixels {
@@ -55,4 +56,17 @@ describe("workingSize", () => {
     expect(big.width * big.height).toBeLessThanOrEqual(4096 * 4096);
     expect(big.width / big.height).toBeCloseTo(4 / 3, 2);
   });
+
+  it("passe une image en gris de valeur : même valeur perçue, alpha gardé, original intact", () => {
+    const data = new Uint8ClampedArray([128, 128, 128, 255, 0, 0, 255, 255, 255, 255, 0, 40]);
+    const gray = toValueGray({ data, width: 3, height: 1 }).data;
+    // Un gris reste lui-même ; le bleu pur prend le gris de sa valeur (pas presque noir comme en luminance gamma).
+    expect(Array.from(gray.slice(0, 4))).toEqual([128, 128, 128, 255]);
+    const blue = valueGray(valueOf({ r: 0, g: 0, b: 255, a: 1 })).r;
+    expect(Array.from(gray.slice(4, 8))).toEqual([blue, blue, blue, 255]);
+    expect(blue).toBeGreaterThan(70);
+    expect(gray[11]).toBe(40);
+    expect(Array.from(data.slice(4, 7))).toEqual([0, 0, 255]);
+  });
 });
+

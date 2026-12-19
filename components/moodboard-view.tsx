@@ -21,12 +21,21 @@ import {
 } from "@/lib/moodboard-ops";
 import { sampleAverage } from "@/lib/pixels";
 import { store } from "@/lib/store";
+import { valueGray, valueOf } from "@/lib/wheel";
 import { addSwatches } from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
 type Frame = Pick<MoodboardItem, "x" | "y" | "w" | "h">;
 
-export function MoodboardView({ project, update }: { project: Project; update: Update }) {
+type Props = {
+  project: Project;
+  update: Update;
+  /** Noir & blanc : images et palettes en gris de valeur (#45), état partagé avec les onglets. */
+  valueMode: boolean;
+  onValueMode: (on: boolean) => void;
+};
+
+export function MoodboardView({ project, update, valueMode, onValueMode }: Props) {
   const { addImage, addImageFromUrl, error, busy } = useAddImage(project.id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pipette, setPipette] = useState(false);
@@ -151,6 +160,22 @@ export function MoodboardView({ project, update }: { project: Project; update: U
         </section>
       </div>
 
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          pressed={valueMode}
+          title="Voir en valeurs : images et palettes en niveaux de gris de valeur, comme une photo en noir et blanc"
+          onClick={() => onValueMode(!valueMode)}
+        >
+          Noir &amp; blanc
+        </Button>
+        {valueMode && (
+          <span className="text-xs text-zinc-500">
+            Gris de valeur : la pipette prélève toujours les vraies couleurs.
+          </span>
+        )}
+      </div>
+
       <div className="overflow-auto rounded-lg border border-zinc-200 bg-zinc-50" style={{ maxHeight: "75vh" }}>
         <div
           role="application"
@@ -179,6 +204,7 @@ export function MoodboardView({ project, update }: { project: Project; update: U
               tab={item.kind === "palette" ? project.tabs.find((t) => t.id === item.tabId) : undefined}
               selected={item.id === selectedId}
               pipette={pipette}
+              valueMode={valueMode}
               onSelect={() => setSelectedId(item.id)}
               onFrame={(frame) => update((p) => setItemFrame(p, item.id, frame))}
               onRestack={(to) => update((p) => restackItem(p, item.id, to))}
@@ -197,6 +223,7 @@ type ItemProps = {
   tab?: Tab;
   selected: boolean;
   pipette: boolean;
+  valueMode: boolean;
   onSelect: () => void;
   onFrame: (frame: Partial<Frame>) => void;
   onRestack: (to: "front" | "back") => void;
@@ -204,7 +231,18 @@ type ItemProps = {
   onPick: (relX: number, relY: number) => void;
 };
 
-function BoardItem({ item, tab, selected, pipette, onSelect, onFrame, onRestack, onRemove, onPick }: ItemProps) {
+function BoardItem({
+  item,
+  tab,
+  selected,
+  pipette,
+  valueMode,
+  onSelect,
+  onFrame,
+  onRestack,
+  onRemove,
+  onPick,
+}: ItemProps) {
   const [live, setLive] = useState<Frame | null>(null);
   const [gesture, setGesture] = useState<{
     kind: "move" | "resize";
@@ -296,9 +334,13 @@ function BoardItem({ item, tab, selected, pipette, onSelect, onFrame, onRestack,
       onPointerCancel={end}
     >
       {item.kind === "image" ? (
-        <ImageThumbnail imageId={item.imageId} className="pointer-events-none h-full w-full rounded-sm shadow" />
+        <ImageThumbnail
+          imageId={item.imageId}
+          valueMode={valueMode}
+          className="pointer-events-none h-full w-full rounded-sm shadow"
+        />
       ) : (
-        <PaletteStrip tab={tab} />
+        <PaletteStrip tab={tab} valueMode={valueMode} />
       )}
 
       {selected && !picking && (
@@ -332,14 +374,18 @@ function BoardItem({ item, tab, selected, pipette, onSelect, onFrame, onRestack,
 }
 
 /** Bande de nuancier liée à un onglet : elle affiche ses couleurs actuelles. */
-function PaletteStrip({ tab }: { tab?: Tab }) {
+function PaletteStrip({ tab, valueMode }: { tab?: Tab; valueMode: boolean }) {
   return (
     <div className="pointer-events-none flex h-full w-full flex-col overflow-hidden rounded-md border border-zinc-200 bg-white shadow">
       <span className="truncate px-2 py-1 text-xs font-medium">{tab?.name}</span>
       {tab && tab.swatches.length > 0 ? (
         <div className="flex flex-1">
           {tab.swatches.map((s) => (
-            <ColorChip key={s.id} color={s.color} className="h-full flex-1" />
+            <ColorChip
+              key={s.id}
+              color={valueMode ? valueGray(valueOf(s.color)) : s.color}
+              className="h-full flex-1"
+            />
           ))}
         </div>
       ) : (

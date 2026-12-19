@@ -1,4 +1,4 @@
-import { workingSize, type Pixels } from "./pixels";
+import { toValueGray, workingSize, type Pixels } from "./pixels";
 
 export type DecodedImage = {
   /** Toile hors écran à la résolution de travail : source de l'affichage et de la loupe. */
@@ -61,6 +61,30 @@ async function decode(blob: Blob): Promise<DecodedImage> {
   bitmap.close();
   const { data } = ctx.getImageData(0, 0, width, height, { colorSpace: "srgb" });
   return { canvas, pixels: { data, width, height }, naturalWidth, naturalHeight };
+}
+
+/**
+ * Vignette en gris de valeur (#45) : l'image réduite à `maxSide` px de côté, passée en gris de valeur,
+ * renvoyée en URL d'objet (à libérer par l'appelant). Suffisant pour l'affichage, bien plus léger que
+ * l'image de travail.
+ */
+export async function valueGrayUrl(blob: Blob, maxSide = 1024): Promise<string> {
+  const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true, colorSpace: "srgb" });
+  if (!ctx) throw new UnreadableImageError("Impossible de lire les pixels de cette image.");
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  const gray = toValueGray(ctx.getImageData(0, 0, width, height, { colorSpace: "srgb" }));
+  ctx.putImageData(new ImageData(gray.data as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
+  const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!out) throw new UnreadableImageError("Impossible de préparer la version noir et blanc de cette image.");
+  return URL.createObjectURL(out);
 }
 
 /** Taille d'origine d'une image, en vérifiant au passage que le navigateur sait la décoder. */

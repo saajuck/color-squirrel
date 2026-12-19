@@ -35,6 +35,7 @@ import {
 } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
 import type { Project, Rgba, Tab } from "@/lib/model";
+import { toValueGray } from "@/lib/pixels";
 import { store } from "@/lib/store";
 import type { HarmonyKind } from "@/lib/harmonies";
 import type { WheelPoint } from "@/lib/wheel";
@@ -57,6 +58,8 @@ type Props = {
   project: Project;
   tab: Tab;
   update: Update;
+  /** Noir & blanc : images montrées en gris de valeur (#45). */
+  valueMode: boolean;
   onUseInWheel: (color: Rgba) => void;
   onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
 };
@@ -65,6 +68,7 @@ export function ImageTool({
   project,
   tab,
   update,
+  valueMode,
   onUseInWheel,
   onUseHarmony,
 }: Props) {
@@ -115,7 +119,11 @@ export function ImageTool({
                 onClick={() => setSelectedId(id)}
                 className={`block overflow-hidden rounded-md border-2 ${id === activeId ? "border-zinc-900" : "border-transparent"}`}
               >
-                <ImageThumbnail imageId={id} className="h-14 w-14" />
+                <ImageThumbnail
+                  imageId={id}
+                  valueMode={valueMode}
+                  className="h-14 w-14"
+                />
               </button>
               <button
                 type="button"
@@ -136,6 +144,7 @@ export function ImageTool({
           imageId={activeId}
           tab={tab}
           update={update}
+          valueMode={valueMode}
           onUseInWheel={onUseInWheel}
           onUseHarmony={onUseHarmony}
         />
@@ -148,6 +157,7 @@ function ActiveImage({
   imageId,
   tab,
   update,
+  valueMode,
   onUseInWheel,
   onUseHarmony,
 }: ImageProps) {
@@ -168,6 +178,7 @@ function ActiveImage({
       imageId={imageId}
       tab={tab}
       update={update}
+      valueMode={valueMode}
       onUseInWheel={onUseInWheel}
       onUseHarmony={onUseHarmony}
     />
@@ -178,6 +189,7 @@ type ImageProps = {
   imageId: string;
   tab: Tab;
   update: Update;
+  valueMode: boolean;
   onUseInWheel: (color: Rgba) => void;
   onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
 };
@@ -194,6 +206,7 @@ function LoadedImage({
   imageId,
   tab,
   update,
+  valueMode,
   onUseInWheel,
   onUseHarmony,
 }: ImageProps & { image: DecodedImage; savedNeutral: NeutralPoint | null }) {
@@ -217,6 +230,12 @@ function LoadedImage({
         ? withPixels(original, applyGains(original.pixels, gains))
         : original,
     [original, gains, showOriginal],
+  );
+
+  // Noir & blanc (#45) : filtre d'affichage, les prélèvements et analyses lisent `image`.
+  const view = useMemo(
+    () => (valueMode ? withPixels(image, toValueGray(image.pixels)) : image),
+    [image, valueMode],
   );
 
   function placeNeutral(point: NeutralPoint) {
@@ -288,6 +307,7 @@ function LoadedImage({
     <div className="flex flex-col gap-3">
       <ImagePicker
         image={image}
+        view={view}
         zone={zone}
         onZoneChange={setZone}
         neutral={neutral}

@@ -19,6 +19,7 @@ import {
   type SampleSize,
 } from "@/lib/pixels";
 import type { NeutralPoint } from "@/lib/white-balance";
+import { valueOf } from "@/lib/wheel";
 import { moveZone, resizeZone, zoneFromDrag, type Zone } from "@/lib/zone";
 
 export type PickMode = "pipette" | "loupe" | "zone-rond" | "zone-carre" | "neutre" | "element";
@@ -40,6 +41,11 @@ type Props = {
   onNeutral: (point: NeutralPoint) => void;
   /** Clic en mode « Élément » : point relatif (0–1) de l'élément peint à isoler (#36). */
   onElement: (point: { x: number; y: number }) => void;
+  /**
+   * Image montrée (photo et loupe), par exemple en gris de valeur (#45). Les prélèvements lisent
+   * toujours `image` : c'est un filtre d'affichage.
+   */
+  view?: DecodedImage;
   /** Contenu superposé à l'image (marqueurs…), positionné en pourcentage de l'image. */
   overlay?: (context: { sampleSize: SampleSize }) => ReactNode;
 };
@@ -53,6 +59,7 @@ export function ImagePicker({
   neutral,
   onNeutral,
   onElement,
+  view = image,
   overlay,
 }: Props) {
   const [mode, setMode] = useState<PickMode | null>("pipette");
@@ -78,8 +85,8 @@ export function ImagePicker({
     if (!el || !ctx) return;
     el.width = pixels.width;
     el.height = pixels.height;
-    ctx.drawImage(image.canvas, 0, 0);
-  }, [image, pixels.width, pixels.height]);
+    ctx.drawImage(view.canvas, 0, 0);
+  }, [view, pixels.width, pixels.height]);
 
   useEffect(() => {
     const ctx = loupe.current?.getContext("2d");
@@ -91,7 +98,7 @@ export function ImagePicker({
     ctx.fillStyle = "#e4e4e7";
     ctx.fillRect(0, 0, LOUPE_SIZE, LOUPE_SIZE);
     ctx.drawImage(
-      image.canvas,
+      view.canvas,
       hover.x - half,
       hover.y - half,
       LOUPE_PIXELS,
@@ -119,7 +126,7 @@ export function ImagePicker({
       size * cell + 3,
       size * cell + 3,
     );
-  }, [hover, mode, size, image]);
+  }, [hover, mode, size, view]);
 
   const hoverColor = hover
     ? sampleAverage(pixels, hover.x, hover.y, size)
@@ -322,6 +329,7 @@ export function ImagePicker({
               className="h-5 w-5 rounded border border-zinc-300"
             />
             <code className="font-mono">{formatHex(hoverColor)}</code>
+            <span className="text-zinc-500">valeur {Math.round(valueOf(hoverColor) * 100)} %</span>
             <span className="text-zinc-400">
               ({hover?.x}, {hover?.y})
             </span>
