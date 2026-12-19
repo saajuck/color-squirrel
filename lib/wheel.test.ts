@@ -2,7 +2,7 @@ import { converter } from "culori";
 import { describe, expect, it } from "vitest";
 import { harmonyPoints } from "./harmonies";
 import { rybToRgbHue } from "./ryb";
-import { pointToXY, rgbaToWheelPoint, srgbToOklab, valueGray, valueOf, wheelPointToRgba, xyToPoint } from "./wheel";
+import { chromaOf, pointToXY, rgbaToWheelPoint, srgbToOklab, valueGray, valueOf, wheelPointToRgba, xyToPoint } from "./wheel";
 
 const toOklab = converter("oklab");
 const toOklch = converter("oklch");
@@ -93,5 +93,11 @@ describe("géométrie de la roue", () => {
       expect(p.l).toBeCloseTo(0.3);
     }
     expect(xyToPoint(0, 500, 100)).toEqual({ hue: 180, l: 0 });
+  });
+
+  it("mesure le chroma absolu : nul pour un gris, faible pour un gris teinté, fort pour un rouge vif", () => {
+    expect(chromaOf({ r: 128, g: 128, b: 128, a: 1 })).toBeLessThan(1e-4);
+    expect(chromaOf({ r: 0x23, g: 0x28, b: 0x2e, a: 1 })).toBeLessThan(0.03);
+    expect(chromaOf({ r: 255, g: 0, b: 0, a: 1 })).toBeGreaterThan(0.25);
   });
 });
