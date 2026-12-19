@@ -1,6 +1,7 @@
 import type { Rgba } from "./model";
 import type { Pixels } from "./pixels";
-import { linearToOklab, NEUTRAL_CHROMA, oklabToRgba, wheelHue } from "./wheel";
+import type { WeightedPoint } from "./harmony-detect";
+import { linearToOklab, NEUTRAL_CHROMA, oklabToRgba, rgbaToWheelPoint, wheelHue } from "./wheel";
 import { inZone, type Zone } from "./zone";
 
 /**
@@ -573,4 +574,16 @@ export function compareFamilies(a: Comparable, b: Comparable): FamilyComparison 
     chromaRatio: high / Math.max(low, 1e-3),
     moreSaturated,
   };
+}
+
+/**
+ * Familles prêtes pour la détection d'harmonie (#39) : chacune pèse autant au départ, quelle que soit
+ * sa surface ; la détection pondère ensuite par l'intensité, une famille vive comptant plus qu'une rompue.
+ */
+export function familiesForHarmony(families: ColorFamily[]): WeightedPoint[] {
+  return families.map((family) => ({
+    point: { ...rgbaToWheelPoint(family.color), hue: family.wheelHue },
+    chroma: family.chroma,
+    share: 1 / families.length,
+  }));
 }

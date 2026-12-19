@@ -243,7 +243,6 @@ function LoadedImage({
         zone={zone}
         onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
         onUseInWheel={onUseInWheel}
-        onUseHarmony={onUseHarmony}
       />
       <ColorFamilies
         analysis={families}
@@ -256,6 +255,7 @@ function LoadedImage({
         }
         onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
         onUseInWheel={onUseInWheel}
+        onUseHarmony={onUseHarmony}
       />
     </div>
   );
