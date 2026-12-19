@@ -12,6 +12,7 @@ import { forgetDecodedImage } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
 import type { Project, Rgba, Tab } from "@/lib/model";
 import { store } from "@/lib/store";
+import type { Zone } from "@/lib/zone";
 import { addPickedSwatch, addSwatches, movePickedSwatch } from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
@@ -78,7 +79,7 @@ export function ImageTool({ project, tab, update, onUseInWheel }: Props) {
         </ul>
       )}
 
-      {activeId && <ActiveImage imageId={activeId} tab={tab} update={update} onUseInWheel={onUseInWheel} />}
+      {activeId && <ActiveImage key={activeId} imageId={activeId} tab={tab} update={update} onUseInWheel={onUseInWheel} />}
     </div>
   );
 }
@@ -95,6 +96,7 @@ function ActiveImage({
   onUseInWheel: (color: Rgba) => void;
 }) {
   const decoded = useDecodedImage(imageId);
+  const [zone, setZone] = useState<Zone | null>(null);
   if (decoded.status === "loading") return <p className="text-sm text-zinc-500">Chargement de l&apos;image…</p>;
   if (decoded.status === "error") {
     return (
@@ -108,6 +110,8 @@ function ActiveImage({
     <div className="flex flex-col gap-3">
       <ImagePicker
         image={image}
+        zone={zone}
+        onZoneChange={setZone}
         onPick={({ color, x, y }) =>
           update((p) =>
             addPickedSwatch(p, tab.id, color, {
@@ -129,6 +133,7 @@ function ActiveImage({
       />
       <PaletteExtractor
         image={image}
+        zone={zone}
         onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
         onUseInWheel={onUseInWheel}
       />

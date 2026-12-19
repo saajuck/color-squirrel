@@ -53,6 +53,13 @@ describe("extractPalette", () => {
     expect(extractPalette(bands([[red, 10]]), 5)).toHaveLength(1);
   });
 
+  it("n'analyse que la zone demandée", () => {
+    // Bandes de 60 / 30 / 10 px sur 100 : un carré sur la bande du milieu ne voit que le vert d'eau.
+    const img = bands([[red, 60], [teal, 30], [cream, 10]]);
+    const zone = { shape: "carre" as const, x: 0.62, y: 0, w: 0.26, h: 1 };
+    expect(extractPalette(img, 3, zone)).toEqual([{ color: { r: 42, g: 157, b: 143, a: 1 }, share: 1 }]);
+  });
+
   it("est déterministe", () => {
     const img = bands([
       [red, 33],
