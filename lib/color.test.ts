@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatHex, formatRgba, parseColor, toCss } from "./color";
+import { formatHex, formatRgba, formatShare, parseColor, toCss } from "./color";
 
 describe("parseColor", () => {
   it("lit les formats hexadécimaux, avec ou sans #", () => {
@@ -39,4 +39,9 @@ describe("formatage", () => {
     expect(formatHex(parseColor("#12AB34CD")!)).toBe("#12AB34CD");
     expect(toCss(c)).toBe("rgb(255 128 0 / 0.5)");
   });
+
+  it("écrit une part en pourcentage à la française, y compris pour une trace", () => {
+    expect([0.031, 0.0017, 0.00001, 0].map(formatShare)).toEqual(["3,1 %", "0,17 %", "< 0,01 %", "0 %"]);
+  });
 });
+

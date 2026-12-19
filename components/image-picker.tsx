@@ -21,7 +21,7 @@ import {
 import type { NeutralPoint } from "@/lib/white-balance";
 import { moveZone, resizeZone, zoneFromDrag, type Zone } from "@/lib/zone";
 
-export type PickMode = "pipette" | "loupe" | "zone-rond" | "zone-carre" | "neutre";
+export type PickMode = "pipette" | "loupe" | "zone-rond" | "zone-carre" | "neutre" | "element";
 
 /** Point prélevé, en coordonnées de l'image de travail. */
 export type Pick = { color: Rgba; x: number; y: number };
@@ -38,6 +38,8 @@ type Props = {
   /** Point neutre de la balance des blancs, affiché sur l'image, et son placement par clic (#38). */
   neutral: NeutralPoint | null;
   onNeutral: (point: NeutralPoint) => void;
+  /** Clic en mode « Élément » : point relatif (0–1) de l'élément peint à isoler (#36). */
+  onElement: (point: { x: number; y: number }) => void;
   /** Contenu superposé à l'image (marqueurs…), positionné en pourcentage de l'image. */
   overlay?: (context: { sampleSize: SampleSize }) => ReactNode;
 };
@@ -50,6 +52,7 @@ export function ImagePicker({
   onZoneChange,
   neutral,
   onNeutral,
+  onElement,
   overlay,
 }: Props) {
   const [mode, setMode] = useState<PickMode | null>("pipette");
@@ -66,8 +69,8 @@ export function ImagePicker({
   const aspect = pixels.width / pixels.height;
   const drawingFrom = useRef<{ x: number; y: number } | null>(null);
   const picking = mode === "pipette" || mode === "loupe";
-  // Le point neutre se pose comme on prélève : même survol, même échantillon affiché.
-  const sampling = picking || mode === "neutre";
+  // Le point neutre et l'élément se désignent comme on prélève : même survol, même couleur affichée.
+  const sampling = picking || mode === "neutre" || mode === "element";
 
   useEffect(() => {
     const el = display.current;
@@ -186,6 +189,14 @@ export function ImagePicker({
             Toute l&apos;image
           </Button>
         )}
+        <Button
+          size="sm"
+          pressed={mode === "element"}
+          title="Cliquer sur un élément peint pour l'isoler avec toute sa rampe"
+          onClick={() => setMode(mode === "element" ? null : "element")}
+        >
+          Élément
+        </Button>
         <span aria-hidden className="mx-1 h-5 w-px bg-zinc-200" />
         <Button
           size="sm"
@@ -246,9 +257,14 @@ export function ImagePicker({
         onClick={(e) => {
           if (!sampling) return;
           const { x, y } = locate(e);
+          const point = { x: (x + 0.5) / pixels.width, y: (y + 0.5) / pixels.height };
           if (mode === "neutre") {
-            onNeutral({ x: (x + 0.5) / pixels.width, y: (y + 0.5) / pixels.height });
+            onNeutral(point);
             setMode("pipette");
+            return;
+          }
+          if (mode === "element") {
+            onElement(point);
             return;
           }
           onPick({ color: sampleAverage(pixels, x, y, size), x, y });
@@ -310,6 +326,8 @@ export function ImagePicker({
               ({hover?.x}, {hover?.y})
             </span>
           </>
+        ) : mode === "element" ? (
+          "Clique sur un élément peint : il est isolé avec toute sa rampe, de l'ombre à la lumière."
         ) : mode === "neutre" ? (
           "Clique sur un gris ou un blanc de référence (charte grise, feuille blanche) pour corriger la balance des blancs."
         ) : zoneMode ? (

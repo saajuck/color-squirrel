@@ -461,7 +461,8 @@ export const RING_COLORS = [
 
 /**
  * Calque de repérage, en RVBA à la taille de l'analyse : les pixels des familles visées restent visibles,
- * un liseré de `ring` pixels (couleur de `RING_COLORS` selon le rang) les entoure, le reste est assombri.
+ * un liseré de `ring` pixels (couleur de `colors` selon le rang, jaune puis cyan par défaut) les entoure,
+ * le reste est assombri.
  */
 export function highlightPixels(
   labels: Int16Array,
@@ -469,6 +470,7 @@ export function highlightPixels(
   height: number,
   targets: number[],
   ring = 2,
+  colors: ReadonlyArray<readonly [number, number, number]> = RING_COLORS,
 ): Uint8ClampedArray<ArrayBuffer> {
   const n = width * height;
   const out = new Uint8ClampedArray(n * 4);
@@ -510,7 +512,7 @@ export function highlightPixels(
       out[i * 4 + 3] = 165;
       continue;
     }
-    const [r, g, b] = RING_COLORS[Math.min(near[i], RING_COLORS.length - 1)];
+    const [r, g, b] = colors[Math.min(near[i], colors.length - 1)];
     out[i * 4] = r;
     out[i * 4 + 1] = g;
     out[i * 4 + 2] = b;

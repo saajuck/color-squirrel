@@ -40,3 +40,9 @@ export function toCss(c: Rgba): string {
 export function sameColor(a: Rgba, b: Rgba): boolean {
   return a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 }
+
+/** Part (0–1) en pourcentage, à la française : 2 décimales sous 1 %, « < 0,01 % » pour une trace. */
+export function formatShare(share: number): string {
+  if (share > 0 && share < 0.0001) return "< 0,01 %";
+  return `${(share * 100).toLocaleString("fr-FR", { maximumFractionDigits: share < 0.01 ? 2 : 1 })} %`;
+}
