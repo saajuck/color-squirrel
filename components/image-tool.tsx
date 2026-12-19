@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
+import {
+  ColorFamilies,
+  FamilyHighlight,
+  type FamilyTarget,
+} from "@/components/color-families";
 import { ImageInput } from "@/components/image-input";
 import { ImagePicker } from "@/components/image-picker";
 import { ImageThumbnail } from "@/components/image-thumbnail";
@@ -8,7 +13,13 @@ import { PaletteExtractor } from "@/components/palette-extractor";
 import { PickedMarkers } from "@/components/picked-markers";
 import { useAddImage } from "@/hooks/use-add-image";
 import { useDecodedImage } from "@/hooks/use-decoded-image";
-import { forgetDecodedImage } from "@/lib/image-decode";
+import {
+  findFamilies,
+  matchFamily,
+  NEUTRAL,
+  prepareFamilyImage,
+} from "@/lib/color-families";
+import { forgetDecodedImage, type DecodedImage } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
 import type { Project, Rgba, Tab } from "@/lib/model";
 import { store } from "@/lib/store";
@@ -120,15 +131,8 @@ function ActiveImage({
   update,
   onUseInWheel,
   onUseHarmony,
-}: {
-  imageId: string;
-  tab: Tab;
-  update: Update;
-  onUseInWheel: (color: Rgba) => void;
-  onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
-}) {
+}: ImageProps) {
   const decoded = useDecodedImage(imageId);
-  const [zone, setZone] = useState<Zone | null>(null);
   if (decoded.status === "loading")
     return <p className="text-sm text-zinc-500">Chargement de l&apos;image…</p>;
   if (decoded.status === "error") {
@@ -138,7 +142,55 @@ function ActiveImage({
       </p>
     );
   }
-  const { image } = decoded;
+  return (
+    <LoadedImage
+      image={decoded.image}
+      imageId={imageId}
+      tab={tab}
+      update={update}
+      onUseInWheel={onUseInWheel}
+      onUseHarmony={onUseHarmony}
+    />
+  );
+}
+
+type ImageProps = {
+  imageId: string;
+  tab: Tab;
+  update: Update;
+  onUseInWheel: (color: Rgba) => void;
+  onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
+};
+
+/** Famille repérée, retenue par sa teinte pour survivre au recalcul quand la zone bouge. */
+type Spotted = { kind: "family"; hue: number } | { kind: "neutral" };
+
+function LoadedImage({
+  image,
+  imageId,
+  tab,
+  update,
+  onUseInWheel,
+  onUseHarmony,
+}: ImageProps & { image: DecodedImage }) {
+  const [zone, setZone] = useState<Zone | null>(null);
+  const [spotted, setSpotted] = useState<Spotted | null>(null);
+  // Préparée une fois par image ; l'analyse suit la zone, en sautant les étapes d'un glisser.
+  const familyImage = useMemo(() => prepareFamilyImage(image.pixels), [image]);
+  const deferredZone = useDeferredValue(zone);
+  const families = useMemo(
+    () => findFamilies(familyImage, deferredZone),
+    [familyImage, deferredZone],
+  );
+  const target: FamilyTarget | null =
+    spotted?.kind === "neutral"
+      ? families.neutral
+        ? NEUTRAL
+        : null
+      : spotted
+        ? matchFamily(families.families, spotted.hue)
+        : null;
+
   return (
     <div className="flex flex-col gap-3">
       <ImagePicker
@@ -155,17 +207,22 @@ function ActiveImage({
           )
         }
         overlay={({ sampleSize }) => (
-          <PickedMarkers
-            image={image}
-            imageId={imageId}
-            swatches={tab.swatches}
-            sampleSize={sampleSize}
-            onMove={(swatchId, color, origin) =>
-              update((p) =>
-                movePickedSwatch(p, tab.id, swatchId, color, origin),
-              )
-            }
-          />
+          <>
+            {target !== null && (
+              <FamilyHighlight analysis={families} target={target} />
+            )}
+            <PickedMarkers
+              image={image}
+              imageId={imageId}
+              swatches={tab.swatches}
+              sampleSize={sampleSize}
+              onMove={(swatchId, color, origin) =>
+                update((p) =>
+                  movePickedSwatch(p, tab.id, swatchId, color, origin),
+                )
+              }
+            />
+          </>
         )}
       />
       <PaletteExtractor
@@ -174,6 +231,22 @@ function ActiveImage({
         onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
         onUseInWheel={onUseInWheel}
         onUseHarmony={onUseHarmony}
+      />
+      <ColorFamilies
+        analysis={families}
+        zoned={zone !== null}
+        highlighted={target}
+        onHighlight={(next) =>
+          setSpotted(
+            next === null
+              ? null
+              : next === NEUTRAL
+                ? { kind: "neutral" }
+                : { kind: "family", hue: families.families[next].hue },
+          )
+        }
+        onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
+        onUseInWheel={onUseInWheel}
       />
     </div>
   );

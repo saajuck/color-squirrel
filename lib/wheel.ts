@@ -18,9 +18,11 @@ const toGamma = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2
 
 /** sRGB 0–1 → OKLab [L, a, b]. */
 export function srgbToOklab(r: number, g: number, b: number): [number, number, number] {
-  const lr = toLinear(r);
-  const lg = toLinear(g);
-  const lb = toLinear(b);
+  return linearToOklab(toLinear(r), toLinear(g), toLinear(b));
+}
+
+/** sRGB linéaire 0–1 → OKLab [L, a, b]. Pour les boucles par pixel, qui linéarisent via une table. */
+export function linearToOklab(lr: number, lg: number, lb: number): [number, number, number] {
   const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
   const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
   const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
@@ -63,6 +65,18 @@ const to255 = (v: number) => Math.round(Math.min(1, Math.max(0, toGamma(v))) * 2
 export function valueOf(c: Rgba): number {
   return srgbToOklab(c.r / 255, c.g / 255, c.b / 255)[0];
 }
+
+/** OKLab → sRGB 0–255, borné au gamut (l'alpha vaut 1). */
+export function oklabToRgba(L: number, a: number, b: number): Rgba {
+  const [r, g, bb] = oklabToLinear(L, a, b);
+  return { r: to255(r), g: to255(g), b: to255(bb), a: 1 };
+}
+
+/**
+ * En dessous de ce chroma OKLCH absolu, une couleur est un neutre. Absolu et non relatif : dans les
+ * sombres le chroma maximal est faible, et un gris à peine teinté y atteint vite une forte intensité (#33).
+ */
+export const NEUTRAL_CHROMA = 0.03;
 
 /** Chroma OKLCH absolu : 0 pour un gris, ~0,03 déjà nettement teinté, jusqu'à ~0,32 pour les plus vives. */
 export function chromaOf(c: Rgba): number {

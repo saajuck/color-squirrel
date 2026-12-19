@@ -2,7 +2,7 @@ import { converter } from "culori";
 import { describe, expect, it } from "vitest";
 import { harmonyPoints } from "./harmonies";
 import { rybToRgbHue } from "./ryb";
-import { chromaOf, pointToXY, rgbaToWheelPoint, srgbToOklab, valueGray, valueOf, wheelPointToRgba, xyToPoint } from "./wheel";
+import { chromaOf, linearToOklab, oklabToRgba, pointToXY, rgbaToWheelPoint, srgbToOklab, valueGray, valueOf, wheelPointToRgba, xyToPoint } from "./wheel";
 
 const toOklab = converter("oklab");
 const toOklch = converter("oklch");
@@ -100,4 +100,15 @@ describe("géométrie de la roue", () => {
     expect(chromaOf({ r: 0x23, g: 0x28, b: 0x2e, a: 1 })).toBeLessThan(0.03);
     expect(chromaOf({ r: 255, g: 0, b: 0, a: 1 })).toBeGreaterThan(0.25);
   });
+
+  it("convertit OKLab ↔ sRGB : aller-retour exact, blanc linéaire, couleurs hors gamut bornées", () => {
+    const [L, a, b] = srgbToOklab(0xe6 / 255, 0x39 / 255, 0x46 / 255);
+    expect(oklabToRgba(L, a, b)).toEqual({ r: 0xe6, g: 0x39, b: 0x46, a: 1 });
+    const white = linearToOklab(1, 1, 1);
+    expect(white[0]).toBeCloseTo(1, 5);
+    expect(Math.hypot(white[1], white[2])).toBeLessThan(1e-4);
+    const clipped = oklabToRgba(0.5, 0.4, 0);
+    expect([clipped.r, clipped.g, clipped.b].every((v) => Number.isInteger(v) && v >= 0 && v <= 255)).toBe(true);
+  });
 });
+
