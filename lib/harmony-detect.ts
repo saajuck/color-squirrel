@@ -2,8 +2,8 @@ import { HARMONIES, HUE_OFFSETS, type HarmonyKind } from "./harmonies";
 import { normalizeAngle } from "./ryb";
 import type { WheelPoint } from "./wheel";
 
-/** Couleur pondérée, déjà placée sur la roue (teinte RJB, valeur, intensité). */
-export type WeightedPoint = { point: WheelPoint; share: number };
+/** Couleur pondérée, placée sur la roue (teinte RJB, valeur, intensité), avec son chroma OKLCH absolu. */
+export type WeightedPoint = { point: WheelPoint; chroma: number; share: number };
 
 export type DetectedHarmony = {
   kind: HarmonyKind;
@@ -13,8 +13,14 @@ export type DetectedHarmony = {
   base: WheelPoint;
 };
 
-/** En dessous de cette intensité, une couleur est un neutre : elle ne pèse pas dans la détection. */
-export const NEUTRAL_INTENSITY = 0.15;
+/**
+ * En dessous de ce chroma OKLCH absolu, une couleur est un neutre et ne pèse pas dans la détection.
+ * Absolu et non relatif : dans les sombres le chroma maximal est faible, et un gris à peine teinté y
+ * atteignait une intensité relative de 0,15 (#33).
+ */
+export const NEUTRAL_CHROMA = 0.03;
+/** Sous cette part de couleurs franches, la palette est surtout neutre : pas d'harmonie à lire. */
+export const MIN_CHROMATIC_SHARE = 0.1;
 /** Écart angulaire typique toléré autour d'un point d'harmonie (degrés RJB). */
 const SPREAD = 20;
 /** Part du poids qu'un point d'harmonie doit recevoir pour compter comme présent. */
@@ -61,18 +67,19 @@ function fit(
 
 /**
  * Harmonies qui décrivent le mieux une palette, de la plus probable à la moins probable (au plus
- * `limit`). Poids d'une couleur = part × intensité ; les neutres sont ignorés. Sans couleur
- * franche, aucune harmonie n'est proposée. À score égal, le schéma le plus simple passe devant.
+ * `limit`). Poids d'une couleur = part × intensité ; les neutres sont ignorés. Si les couleurs
+ * franches pèsent moins de 10 % de la palette, aucune harmonie n'est proposée. À score égal, le schéma le plus simple passe devant.
  */
 export function detectHarmonies(
   colors: WeightedPoint[],
   limit = 3,
 ): DetectedHarmony[] {
   const chromatic = colors
-    .filter((c) => c.point.c >= NEUTRAL_INTENSITY && c.share > 0)
+    .filter((c) => c.chroma >= NEUTRAL_CHROMA && c.share > 0)
     .map((c) => ({ ...c, w: c.share * c.point.c, hue: c.point.hue }));
   const total = chromatic.reduce((s, c) => s + c.w, 0);
-  if (total === 0) return [];
+  const chromaticShare = chromatic.reduce((s, c) => s + c.share, 0);
+  if (total === 0 || chromaticShare < MIN_CHROMATIC_SHARE) return [];
   const dominant = chromatic.reduce((a, b) => (b.w > a.w ? b : a));
   const results: DetectedHarmony[] = [];
 

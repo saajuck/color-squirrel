@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { parseColor } from "./color";
 import { detectHarmonies, type WeightedPoint } from "./harmony-detect";
+import { chromaOf, rgbaToWheelPoint } from "./wheel";
 
 const at = (hue: number, share: number, c = 0.9, l = 0.6): WeightedPoint => ({
   point: { hue, c, l },
+  chroma: c * 0.2,
   share,
 });
+/** Couleur réelle, convertie comme le fait l'interface. */
+const real = (hex: string, share: number): WeightedPoint => {
+  const color = parseColor(hex)!;
+  return { point: rgbaToWheelPoint(color), chroma: chromaOf(color), share };
+};
 
 describe("détection d'harmonie", () => {
   it("reconnaît une complémentaire et retrouve son angle", () => {
@@ -46,5 +54,25 @@ describe("détection d'harmonie", () => {
   it("place la base sur le point le plus chargé d'une harmonie symétrique", () => {
     const [top] = detectHarmonies([at(50, 0.2), at(230, 0.8)]);
     expect(top).toMatchObject({ kind: "complementaire", base: { hue: 230 } });
+  });
+
+  it("ne prend pas un gris sombre à peine teinté pour une couleur (#33)", () => {
+    // Palette relevée sur une photo de figurine : fond gris-bleu sombre, un rouge à 2 %.
+    const photo = [
+      real("#23282E", 0.32),
+      real("#303439", 0.26),
+      real("#171719", 0.15),
+      real("#524E4B", 0.08),
+      real("#766F69", 0.07),
+      real("#919793", 0.06),
+      real("#B9C5C1", 0.04),
+      real("#8A3B33", 0.02),
+    ];
+    expect(detectHarmonies(photo)).toEqual([]);
+  });
+
+  it("lit une harmonie quand les couleurs franches pèsent assez, même entourées de neutres", () => {
+    const [top] = detectHarmonies([real("#23282E", 0.7), real("#C0392B", 0.15), real("#2E8B57", 0.15)]);
+    expect(top.kind).toBe("complementaire");
   });
 });

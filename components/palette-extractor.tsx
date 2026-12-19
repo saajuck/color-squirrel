@@ -8,7 +8,7 @@ import { formatHex, toCss } from "@/lib/color";
 import type { DecodedImage } from "@/lib/image-decode";
 import type { Rgba } from "@/lib/model";
 import { extractPalette, type ExtractedColor } from "@/lib/palette-extract";
-import { pointToXY, rgbaToWheelPoint, type WheelPoint } from "@/lib/wheel";
+import { chromaOf, pointToXY, rgbaToWheelPoint, type WheelPoint } from "@/lib/wheel";
 import type { Zone } from "@/lib/zone";
 import { detectHarmonies, type DetectedHarmony } from "@/lib/harmony-detect";
 import { HARMONIES, harmonyPoints, type HarmonyKind } from "@/lib/harmonies";
@@ -46,6 +46,7 @@ export function PaletteExtractor({
       detectHarmonies(
         colors.map(({ color, share }) => ({
           point: rgbaToWheelPoint(color),
+          chroma: chromaOf(color),
           share,
         })),
       ),
@@ -162,8 +163,8 @@ export function PaletteExtractor({
             </>
           ) : (
             <p className="text-xs text-zinc-500">
-              Pas assez de couleurs franches : la zone est surtout faite de
-              neutres.
+              Pas assez de couleurs franches : c&apos;est surtout des neutres.
+              Trace une zone sur le sujet pour lire ses couleurs.
             </p>
           )}
         </div>

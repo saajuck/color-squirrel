@@ -64,6 +64,12 @@ export function valueOf(c: Rgba): number {
   return srgbToOklab(c.r / 255, c.g / 255, c.b / 255)[0];
 }
 
+/** Chroma OKLCH absolu : 0 pour un gris, ~0,03 déjà nettement teinté, jusqu'à ~0,32 pour les plus vives. */
+export function chromaOf(c: Rgba): number {
+  const [, a, b] = srgbToOklab(c.r / 255, c.g / 255, c.b / 255);
+  return Math.hypot(a, b);
+}
+
 /** Le gris de même valeur : ce que donne la couleur en « noir et blanc ». */
 export function valueGray(l: number): Rgba {
   const v = to255(Math.max(0, l) ** 3);
