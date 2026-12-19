@@ -23,8 +23,8 @@ const SIZE = 360;
 const RADIUS = SIZE / 2;
 const INITIAL_BASE: WheelPoint = { hue: 0, c: 0.9, l: 0.6 };
 
-/** Couleur à prendre comme base (« Utiliser comme base »). `id` change à chaque demande. */
-export type WheelSeed = { color: Rgba; id: number };
+/** Base imposée à la roue (« Utiliser comme base », harmonie reprise d'une image). `id` change à chaque demande. */
+export type WheelSeed = { point: WheelPoint; kind?: HarmonyKind; id: number };
 
 /** État partagé entre la roue et la palette : survol, couleur d'origine de la base, mode valeurs. */
 export type WheelLink = {
@@ -51,16 +51,17 @@ type Mark = { id: string; label: string; color: Rgba; point: WheelPoint };
  * l'harmonie ; les autres points suivent la règle, puis restent réglables un par un.
  */
 export function WheelTool({ tabName, swatches, seed, link, onAdd }: Props) {
-  const [kind, setKind] = useState<HarmonyKind>("complementaire");
+  const [kind, setKind] = useState<HarmonyKind>(seed?.kind ?? "complementaire");
   // Seule la base est stockée : les points en sont toujours dérivés, le schéma ne peut pas se déformer.
-  const [base, setBase] = useState<WheelPoint>(() => (seed ? rgbaToWheelPoint(seed.color) : INITIAL_BASE));
+  const [base, setBase] = useState<WheelPoint>(() => seed?.point ?? INITIAL_BASE);
   const [selected, setSelected] = useState(0);
   const [darkCenter, setDarkCenter] = useState(false);
   const [seenSeed, setSeenSeed] = useState(seed?.id ?? null);
   // Nouvelle demande « Utiliser comme base » alors que la roue est déjà affichée.
   if (seed && seed.id !== seenSeed) {
     setSeenSeed(seed.id);
-    setBase(rgbaToWheelPoint(seed.color));
+    setBase(seed.point);
+    if (seed.kind) setKind(seed.kind);
     setSelected(0);
   }
   const points = harmonyPoints(kind, base);

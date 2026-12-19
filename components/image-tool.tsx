@@ -12,17 +12,38 @@ import { forgetDecodedImage } from "@/lib/image-decode";
 import { attachImage, detachImage, isImageUsed } from "@/lib/image-ops";
 import type { Project, Rgba, Tab } from "@/lib/model";
 import { store } from "@/lib/store";
+import type { HarmonyKind } from "@/lib/harmonies";
+import type { WheelPoint } from "@/lib/wheel";
 import type { Zone } from "@/lib/zone";
-import { addPickedSwatch, addSwatches, movePickedSwatch } from "@/lib/swatch-ops";
+import {
+  addPickedSwatch,
+  addSwatches,
+  movePickedSwatch,
+} from "@/lib/swatch-ops";
 
 type Update = (op: (project: Project) => Project) => void;
 
-type Props = { project: Project; tab: Tab; update: Update; onUseInWheel: (color: Rgba) => void };
+type Props = {
+  project: Project;
+  tab: Tab;
+  update: Update;
+  onUseInWheel: (color: Rgba) => void;
+  onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
+};
 
-export function ImageTool({ project, tab, update, onUseInWheel }: Props) {
+export function ImageTool({
+  project,
+  tab,
+  update,
+  onUseInWheel,
+  onUseHarmony,
+}: Props) {
   const { addImage, addImageFromUrl, error, busy } = useAddImage(project.id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const activeId = selectedId && tab.imageIds.includes(selectedId) ? selectedId : (tab.imageIds.at(-1) ?? null);
+  const activeId =
+    selectedId && tab.imageIds.includes(selectedId)
+      ? selectedId
+      : (tab.imageIds.at(-1) ?? null);
 
   async function add(pending: Promise<string | null>) {
     const id = await pending;
@@ -79,7 +100,16 @@ export function ImageTool({ project, tab, update, onUseInWheel }: Props) {
         </ul>
       )}
 
-      {activeId && <ActiveImage key={activeId} imageId={activeId} tab={tab} update={update} onUseInWheel={onUseInWheel} />}
+      {activeId && (
+        <ActiveImage
+          key={activeId}
+          imageId={activeId}
+          tab={tab}
+          update={update}
+          onUseInWheel={onUseInWheel}
+          onUseHarmony={onUseHarmony}
+        />
+      )}
     </div>
   );
 }
@@ -89,15 +119,18 @@ function ActiveImage({
   tab,
   update,
   onUseInWheel,
+  onUseHarmony,
 }: {
   imageId: string;
   tab: Tab;
   update: Update;
   onUseInWheel: (color: Rgba) => void;
+  onUseHarmony: (kind: HarmonyKind, base: WheelPoint) => void;
 }) {
   const decoded = useDecodedImage(imageId);
   const [zone, setZone] = useState<Zone | null>(null);
-  if (decoded.status === "loading") return <p className="text-sm text-zinc-500">Chargement de l&apos;image…</p>;
+  if (decoded.status === "loading")
+    return <p className="text-sm text-zinc-500">Chargement de l&apos;image…</p>;
   if (decoded.status === "error") {
     return (
       <p role="alert" className="text-sm text-red-700">
@@ -127,7 +160,11 @@ function ActiveImage({
             imageId={imageId}
             swatches={tab.swatches}
             sampleSize={sampleSize}
-            onMove={(swatchId, color, origin) => update((p) => movePickedSwatch(p, tab.id, swatchId, color, origin))}
+            onMove={(swatchId, color, origin) =>
+              update((p) =>
+                movePickedSwatch(p, tab.id, swatchId, color, origin),
+              )
+            }
           />
         )}
       />
@@ -136,6 +173,7 @@ function ActiveImage({
         zone={zone}
         onAdd={(colors) => update((p) => addSwatches(p, tab.id, colors))}
         onUseInWheel={onUseInWheel}
+        onUseHarmony={onUseHarmony}
       />
     </div>
   );
