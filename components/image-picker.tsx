@@ -18,9 +18,10 @@ import {
   sampleAverage,
   type SampleSize,
 } from "@/lib/pixels";
+import type { NeutralPoint } from "@/lib/white-balance";
 import { moveZone, resizeZone, zoneFromDrag, type Zone } from "@/lib/zone";
 
-export type PickMode = "pipette" | "loupe" | "zone-rond" | "zone-carre";
+export type PickMode = "pipette" | "loupe" | "zone-rond" | "zone-carre" | "neutre";
 
 /** Point prélevé, en coordonnées de l'image de travail. */
 export type Pick = { color: Rgba; x: number; y: number };
@@ -34,6 +35,9 @@ type Props = {
   /** Zone d'analyse (rond ou carré) ; null = toute l'image. */
   zone: Zone | null;
   onZoneChange: (zone: Zone | null) => void;
+  /** Point neutre de la balance des blancs, affiché sur l'image, et son placement par clic (#38). */
+  neutral: NeutralPoint | null;
+  onNeutral: (point: NeutralPoint) => void;
   /** Contenu superposé à l'image (marqueurs…), positionné en pourcentage de l'image. */
   overlay?: (context: { sampleSize: SampleSize }) => ReactNode;
 };
@@ -44,6 +48,8 @@ export function ImagePicker({
   onPick,
   zone,
   onZoneChange,
+  neutral,
+  onNeutral,
   overlay,
 }: Props) {
   const [mode, setMode] = useState<PickMode | null>("pipette");
@@ -60,6 +66,8 @@ export function ImagePicker({
   const aspect = pixels.width / pixels.height;
   const drawingFrom = useRef<{ x: number; y: number } | null>(null);
   const picking = mode === "pipette" || mode === "loupe";
+  // Le point neutre se pose comme on prélève : même survol, même échantillon affiché.
+  const sampling = picking || mode === "neutre";
 
   useEffect(() => {
     const el = display.current;
@@ -178,6 +186,15 @@ export function ImagePicker({
             Toute l&apos;image
           </Button>
         )}
+        <span aria-hidden className="mx-1 h-5 w-px bg-zinc-200" />
+        <Button
+          size="sm"
+          pressed={mode === "neutre"}
+          title="Cliquer sur un gris ou un blanc de référence pour corriger la balance des blancs"
+          onClick={() => setMode(mode === "neutre" ? null : "neutre")}
+        >
+          Point neutre
+        </Button>
         <label className="ml-auto flex items-center gap-1 text-xs text-zinc-600">
           Échantillon
           <select
@@ -216,7 +233,7 @@ export function ImagePicker({
             );
             return;
           }
-          if (!picking) return;
+          if (!sampling) return;
           setHover({ ...locate(e), clientX: e.clientX, clientY: e.clientY });
         }}
         onPointerUp={() => {
@@ -227,8 +244,13 @@ export function ImagePicker({
         }}
         onPointerLeave={() => setHover(null)}
         onClick={(e) => {
-          if (!picking) return;
+          if (!sampling) return;
           const { x, y } = locate(e);
+          if (mode === "neutre") {
+            onNeutral({ x: (x + 0.5) / pixels.width, y: (y + 0.5) / pixels.height });
+            setMode("pipette");
+            return;
+          }
           onPick({ color: sampleAverage(pixels, x, y, size), x, y });
         }}
       >
@@ -241,13 +263,23 @@ export function ImagePicker({
         {zone && (
           <ZoneOverlay
             zone={zone}
-            interactive={!picking && !zoneMode}
+            interactive={!sampling && !zoneMode}
             onChange={onZoneChange}
             toRelative={relative}
             aspect={aspect}
           />
         )}
         {overlay?.({ sampleSize: size })}
+        {neutral && (
+          <span
+            aria-label="Point neutre"
+            title="Point neutre de la balance des blancs"
+            className="pointer-events-none absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-zinc-900/80 text-[10px] font-bold text-white shadow"
+            style={{ left: `${neutral.x * 100}%`, top: `${neutral.y * 100}%` }}
+          >
+            N
+          </span>
+        )}
         {mode === "loupe" && hover && (
           <canvas
             ref={loupe}
@@ -267,7 +299,7 @@ export function ImagePicker({
         className="flex h-6 items-center gap-2 text-xs text-zinc-600"
         aria-live="polite"
       >
-        {mode && hoverColor ? (
+        {sampling && hoverColor ? (
           <>
             <ColorChip
               color={hoverColor}
@@ -278,6 +310,8 @@ export function ImagePicker({
               ({hover?.x}, {hover?.y})
             </span>
           </>
+        ) : mode === "neutre" ? (
+          "Clique sur un gris ou un blanc de référence (charte grise, feuille blanche) pour corriger la balance des blancs."
         ) : zoneMode ? (
           "Trace la zone à analyser en faisant glisser sur l'image."
         ) : mode ? (

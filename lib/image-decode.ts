@@ -28,6 +28,18 @@ export function forgetDecodedImage(id: string) {
   cache.delete(id);
 }
 
+/** Même image avec d'autres pixels (balance des blancs corrigée) : nouvelle toile, même taille d'origine. */
+export function withPixels(image: DecodedImage, pixels: Pixels): DecodedImage {
+  const canvas = document.createElement("canvas");
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  canvas
+    .getContext("2d", { colorSpace: "srgb" })
+    // Les pixels viennent d'un ArrayBuffer ordinaire (jamais partagé) : pas besoin de copie.
+    ?.putImageData(new ImageData(pixels.data as Uint8ClampedArray<ArrayBuffer>, pixels.width, pixels.height), 0, 0);
+  return { ...image, canvas, pixels };
+}
+
 async function decode(blob: Blob): Promise<DecodedImage> {
   let bitmap: ImageBitmap;
   try {

@@ -1,5 +1,6 @@
 import type { ImageOrigin, MoodboardItem, Project, StoredImage } from "./model";
 import { newId } from "./project-ops";
+import { parseNeutralPoint } from "./white-balance";
 
 export const FILE_FORMAT = "color-squirrel/project";
 export const FILE_VERSION = 1;
@@ -31,6 +32,7 @@ export async function serializeProject(project: Project, images: StoredImage[], 
         origin: image.origin,
         sourceUrl: image.sourceUrl,
         createdAt: image.createdAt,
+        neutral: image.neutral,
         mimeType: image.blob.type,
         base64: bytesToBase64(new Uint8Array(await image.blob.arrayBuffer())),
       })),
@@ -77,6 +79,7 @@ export function parseProjectFile(text: string, now = Date.now()): { project: Pro
       origin: image.origin as ImageOrigin,
       sourceUrl: image.sourceUrl,
       createdAt: image.createdAt,
+      neutral: parseNeutralPoint(image.neutral),
     };
   });
 

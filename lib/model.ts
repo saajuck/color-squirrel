@@ -1,3 +1,5 @@
+import type { NeutralPoint } from "./white-balance";
+
 /** Couleur sRGB : r, g, b entiers 0–255 ; alpha 0–1. */
 export type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -55,4 +57,6 @@ export type StoredImage = {
   origin: ImageOrigin;
   sourceUrl?: string;
   createdAt: number;
+  /** Point neutre de la balance des blancs (coordonnées relatives), s'il a été posé (#38). */
+  neutral?: NeutralPoint;
 };

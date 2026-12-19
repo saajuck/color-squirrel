@@ -14,6 +14,7 @@ function projectWithImage(): { project: Project; image: StoredImage } {
     origin: "url",
     sourceUrl: "https://example.com/a.png",
     createdAt: 5,
+    neutral: { x: 0.1, y: 0.9 },
   };
   project.tabs[0].swatches.push({ id: "s1", color: { r: 10, g: 20, b: 30, a: 0.5 }, locked: true });
   project.moodboard.items.push(
@@ -36,6 +37,7 @@ describe("fichier projet", () => {
     const [img] = imported.images;
     expect(img.projectId).toBe(imported.project.id);
     expect(img.sourceUrl).toBe("https://example.com/a.png");
+    expect(img.neutral).toEqual({ x: 0.1, y: 0.9 });
     expect(img.blob.type).toBe("image/png");
     expect([...new Uint8Array(await img.blob.arrayBuffer())]).toEqual([0, 1, 2, 250, 255]);
   });
